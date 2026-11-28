@@ -36,6 +36,16 @@ class EventRepository:
             raise e
 
     @staticmethod
+    def get_events_by_organizer(db: DbSession, organizer_id: UUID):
+        return (
+            db.query(Event, User.email.label("organizer_email"))
+            .join(User, Event.organizer_id == User.id)
+            .filter(Event.organizer_id == organizer_id)
+            .order_by(Event.start_time)
+            .all()
+        )
+
+    @staticmethod
     def get_event(db: DbSession, event_id: UUID) -> Event | None:
         event: Event | None = db.get(Event, event_id)
         return event

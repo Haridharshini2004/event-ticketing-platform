@@ -7,9 +7,12 @@ from src.core.exceptions import NotFoundException
 from src.core.idempotency import IdempotencyService
 from src.event.schemas.event import EventSchema, EventResponseSchema, UpdateEventSchema
 from src.event.schemas.reservation import (
+     CheckInRequestSchema,
+     CheckInResponseSchema,
      ReservationResponseSchema,
      ReservationSchema
 )
+from src.event.services.ticket_pass import TicketPassService
 from src.event.schemas.ticket import TicketTypeResponseSchema, TicketTypeSchema, UpdateTicketTypeSchema
 from src.event.services.event import EventService
 from src.event.services.image import EventImageService, MAX_IMAGE_BYTES
@@ -35,6 +38,15 @@ def create_events(
 @router.get("/")
 def get_events(db: DbSession) -> list[EventResponseSchema]:
     return EventService.get_events(db)
+
+
+# Declared before /{event_id} so "mine" isn't parsed as an id.
+@router.get("/mine")
+def get_my_events(
+    db: DbSession, current_user: CurrentUser
+) -> list[EventResponseSchema]:
+    """Events the current user organizes."""
+    return EventService.get_organizer_events(db, current_user.id)
 
 
 @router.get("/{event_id}")
@@ -159,3 +171,13 @@ def upload_event_image(
 @router.get("/{event_id}/image")
 def get_event_image(db: DbSession, event_id: UUID) -> dict[str, str]:
     return {"image_url": EventImageService.get_url(db, event_id)}
+
+
+@router.post("/{event_id}/checkin")
+def check_in(
+    db: DbSession, event_id: UUID, payload: CheckInRequestSchema,
+    current_user: CurrentUser,
+) -> CheckInResponseSchema:
+    """Scan a ticket QR at the door. Organizer only; each pass works once."""
+    EventService.get_owned_event(db, event_id, current_user.id)
+    return TicketPassService.check_in(db, event_id, payload.code)

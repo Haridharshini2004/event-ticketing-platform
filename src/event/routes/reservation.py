@@ -1,5 +1,5 @@
 from uuid import UUID
-from fastapi import BackgroundTasks, Header, Request
+from fastapi import BackgroundTasks, Header, Request, Response
 from fastapi.routing import APIRouter
 
 from src.account.dependencies import CurrentUser
@@ -8,7 +8,8 @@ from src.core.db import DbSession
 from src.core.idempotency import IdempotencyService
 
 from src.event.background_tasks import send_email
-from src.event.schemas.reservation import ReservationResponseSchema
+from src.event.schemas.reservation import MyReservationSchema
+from src.event.services.ticket_pass import TicketPassService
 from src.event.services.reservation import ReservationService
 from src.event.schemas.reservation import (
     PurchaseRequestSchema,
@@ -22,7 +23,7 @@ router = APIRouter(prefix="/reservations")
 def get_my_reservations(
     db: DbSession,
     current_user: CurrentUser
-) -> list[ReservationResponseSchema]:
+) -> list[MyReservationSchema]:
     return ReservationService.get_user_reservations(db, current_user)
 
 
@@ -63,3 +64,17 @@ def calculate_total_payment(
 ):
     return ReservationService.calculate_total_payment(
         db, reservation_id, current_user.id)
+
+
+@router.get(
+    "/{reservation_id}/qr",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}}}},
+)
+def get_ticket_qr(
+    db: DbSession, reservation_id: UUID, current_user: CurrentUser
+) -> Response:
+    """The entry pass for a paid reservation, as a QR code PNG."""
+    png = TicketPassService.qr_png(db, reservation_id, current_user.id)
+    return Response(png, media_type="image/png",
+                    headers={"Cache-Control": "private, max-age=3600"})

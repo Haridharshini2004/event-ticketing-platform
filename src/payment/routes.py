@@ -5,6 +5,7 @@ from fastapi import APIRouter, Header, Request
 from starlette.concurrency import run_in_threadpool
 
 from src.account.dependencies import CurrentUser
+from src.core.config import settings
 from src.core.db import DbSession
 from src.core.exceptions import BadRequestException
 from src.event.schemas.reservation import PurchaseResponseSchema
@@ -12,6 +13,17 @@ from src.payment.schemas import RazorpayOrderResponseSchema, RazorpayVerifySchem
 from src.payment.services import PaymentService
 
 router = APIRouter(tags=["Payment"])
+
+
+@router.get("/payments/config")
+def payment_config() -> dict[str, str]:
+    """Tells the frontend which checkout to show. key_id is public by design."""
+    return {
+        "provider": settings.PAYMENT_PROVIDER,
+        "currency": settings.PAYMENT_CURRENCY,
+        "razorpay_key_id": settings.RAZORPAY_KEY_ID
+        if settings.PAYMENT_PROVIDER == "razorpay" else "",
+    }
 
 
 @router.post("/reservations/{reservation_id}/payments/razorpay/order")

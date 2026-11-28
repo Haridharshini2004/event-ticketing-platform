@@ -54,6 +54,9 @@ class Reservation(AbstractBaseModel):
         Uuid(), ForeignKey("ticket_types.id"), nullable=False
     )
 
+    # Set once at the door; a second scan of the same QR is rejected.
+    checked_in_at: Mapped[datetime | None] = mapped_column(DateTime())
+
     # Relationships
     user: Mapped["User"] = relationship()
 

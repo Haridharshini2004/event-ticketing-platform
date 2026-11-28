@@ -1,3 +1,4 @@
+from sqlalchemy.orm import selectinload
 from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
@@ -38,6 +39,12 @@ class ReservationRepository:
         result = db.scalars(
             select(Reservation)
             .where(Reservation.user_id == user_id)
+            .options(
+                selectinload(Reservation.event),
+                selectinload(Reservation.ticket_type),
+                selectinload(Reservation.status),
+            )
+            .order_by(Reservation.created_at.desc())
         )
 
         return result

@@ -30,6 +30,7 @@ from src.webhook.services import WebhookService
 from src.webhook.tasks import enqueue as enqueue_webhooks
 from src.event.schemas.reservation import (
     CheckoutSummaryResponseSchema,
+    MyReservationSchema,
     PurchaseRequestSchema,
     PurchaseResponseSchema,
     ReservationResponseSchema,
@@ -307,13 +308,13 @@ class ReservationService:
     def get_user_reservations(
         db: DbSession,
         current_user: CurrentUser
-    ):
+    ) -> list[MyReservationSchema]:
         result = ReservationRepository.get_reservations_by_user(
             db,
             current_user.id
         )
 
-        return [ReservationResponseSchema.model_validate(res) for res in result]
+        return [MyReservationSchema.from_reservation(res) for res in result]
 
     @staticmethod
     def calculate_total_payment(

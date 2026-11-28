@@ -35,6 +35,17 @@ class EventService:
         return event
 
     @staticmethod
+    def get_organizer_events(
+        db: DbSession, organizer_id: uuid.UUID
+    ) -> list[EventResponseSchema]:
+        # Not cached: small, per-user, and must reflect edits immediately.
+        return [
+            EventResponseSchema(**event.__dict__, organizer_email=email)
+            for event, email in EventRepository.get_events_by_organizer(
+                db, organizer_id)
+        ]
+
+    @staticmethod
     def get_events(db: DbSession) -> list[EventResponseSchema]:
         def load() -> list[dict]:
             return [
