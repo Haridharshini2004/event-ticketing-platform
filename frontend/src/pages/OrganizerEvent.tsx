@@ -1,0 +1,158 @@
+import { useState, type FormEvent } from "react";
+import { Link, useParams } from "react-router-dom";
+import { api } from "../api";
+import { Alert, Spinner } from "../components/ui";
+import { eventDate, money, percent } from "../format";
+import { useFlash, useLoad } from "../hooks";
+import type { Analytics, CheckIn } from "../types";
+
+function RevenueChart({ daily }: { daily: Analytics["daily"] }) {
+  if (daily.length === 0) return <p className="muted">No sales yet.</p>;
+  const max = Math.max(...daily.map((d) => Number(d.revenue)));
+  return (
+    <div className="bars" role="img" aria-label="Daily revenue">
+      {daily.map((d) => (
+        <div key={d.day} className="bar-col" title={`${d.day}: ${money(d.revenue)}`}>
+          <div className="bar" style={{ height: `${Math.max(4, (Number(d.revenue) / max) * 100)}%` }} />
+          <span className="bar-label">{d.day.slice(5)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function OrganizerEvent() {
+  const { id = "" } = useParams();
+  const created = useFlash<boolean>("created");
+  const event = useLoad(() => api.event(id), [id]);
+  const types = useLoad(() => api.ticketTypes(id), [id]);
+  const analytics = useLoad(() => api.analytics(id), [id]);
+  const bookings = useLoad(() => api.eventReservations(id), [id]);
+
+  const [tt, setTt] = useState({ name: "", description: "", price: "", total_tickets: 50 });
+  const [ttError, setTtError] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [checkIn, setCheckIn] = useState<{ ok?: CheckIn; error?: string } | null>(null);
+  const [payout, setPayout] = useState<string | null>(null);
+  const [payoutError, setPayoutError] = useState<string | null>(null);
+
+  async function addTicketType(e: FormEvent) {
+    e.preventDefault();
+    setTtError(null);
+    try {
+      await api.createTicketType(id, { ...tt, total_tickets: Number(tt.total_tickets) });
+      setTt({ name: "", description: "", price: "", total_tickets: 50 });
+      types.reload();
+    } catch (err) { setTtError((err as Error).message); }
+  }
+
+  async function scan(e: FormEvent) {
+    e.preventDefault();
+    try {
+      setCheckIn({ ok: await api.checkIn(id, code) });
+      setCode("");
+      bookings.reload();
+    } catch (err) { setCheckIn({ error: (err as Error).message }); }
+  }
+
+  async function settle() {
+    setPayoutError(null);
+    try {
+      const p = await api.payout(id);
+      setPayout(p.settled_transaction_count === 0
+        ? "Nothing new to settle."
+        : `Settled ${p.settled_transaction_count} payments: ${money(p.total_payout_amount)} to you, ${money(p.total_platform_fee)} platform fee.`);
+    } catch (err) { setPayoutError((err as Error).message); }
+  }
+
+  if (event.loading) return <Spinner />;
+  if (event.error || !event.data) return <Alert>{event.error}</Alert>;
+  const a = analytics.data;
+
+  return (
+    <>
+      <p><Link to="/organizer">← Your events</Link></p>
+      <div className="page-head">
+        <div>
+          <h1>{event.data.name}</h1>
+          <p className="muted">{eventDate(event.data.start_time)} · {event.data.venue}, {event.data.location}</p>
+        </div>
+        <Link className="btn btn-ghost" to={`/events/${id}`}>View public page</Link>
+      </div>
+      {created && <Alert kind="success">Event created. Add a ticket type below to start selling.</Alert>}
+
+      <div className="stats">
+        <div className="stat card"><span>Revenue</span><strong>{a ? money(a.revenue) : "—"}</strong></div>
+        <div className="stat card"><span>Tickets sold</span><strong>{a?.attendance ?? "—"}</strong></div>
+        <div className="stat card"><span>Sell-through</span><strong>{a ? percent(a.sell_through_rate) : "—"}</strong></div>
+      </div>
+
+      <div className="two-col">
+        <section className="card">
+          <h2>Daily revenue</h2>
+          {a ? <RevenueChart daily={a.daily} /> : <Alert>{analytics.error}</Alert>}
+          <div className="payout">
+            <button className="btn btn-ghost" onClick={settle}>Settle payout</button>
+            <span className="muted small">Moves paid sales to your account, minus a 5% fee. Safe to click twice.</span>
+          </div>
+          {payout && <Alert kind="success">{payout}</Alert>}
+          <Alert>{payoutError}</Alert>
+        </section>
+
+        <section className="card">
+          <h2>Check in at the door</h2>
+          <form onSubmit={scan} className="form">
+            <label>Ticket code
+              <input required placeholder="TKT1.… (from a QR scanner)" value={code} onChange={(e) => setCode(e.target.value)} />
+            </label>
+            <button className="btn btn-primary">Check in</button>
+          </form>
+          {checkIn?.ok && <Alert kind="success">Admitted {checkIn.ok.ticket_quantity} × {checkIn.ok.ticket_type_name} for {checkIn.ok.holder_email}</Alert>}
+          {checkIn?.error && <Alert>{checkIn.error}</Alert>}
+        </section>
+      </div>
+
+      <section className="card">
+        <h2>Ticket types</h2>
+        <table className="table">
+          <thead><tr><th>Name</th><th>Price</th><th>Sold</th><th>Remaining</th><th>Sell-through</th></tr></thead>
+          <tbody>
+            {types.data?.map((t) => {
+              const stats = a?.ticket_types.find((x) => x.ticket_type_id === t.id);
+              return (
+                <tr key={t.id}>
+                  <td>{t.name}</td><td>{money(t.price)}</td><td>{stats?.sold ?? 0}</td><td>{t.remaining_tickets}</td>
+                  <td>{stats ? percent(stats.sell_through_rate) : "0%"}</td>
+                </tr>
+              );
+            })}
+            {types.data?.length === 0 && <tr><td colSpan={5} className="muted">None yet.</td></tr>}
+          </tbody>
+        </table>
+        <form className="form inline-form" onSubmit={addTicketType}>
+          <input required placeholder="Name (e.g. VIP)" value={tt.name} onChange={(e) => setTt({ ...tt, name: e.target.value })} />
+          <input required placeholder="Description" value={tt.description} onChange={(e) => setTt({ ...tt, description: e.target.value })} />
+          <input required type="number" min="0" step="0.01" placeholder="Price ₹" value={tt.price} onChange={(e) => setTt({ ...tt, price: e.target.value })} />
+          <input required type="number" min="1" placeholder="Quantity" value={tt.total_tickets} onChange={(e) => setTt({ ...tt, total_tickets: Number(e.target.value) })} />
+          <button className="btn btn-primary">Add</button>
+        </form>
+        <Alert>{ttError}</Alert>
+      </section>
+
+      <section className="card">
+        <h2>Bookings</h2>
+        {bookings.data?.length === 0 ? <p className="muted">No bookings yet.</p> : (
+          <table className="table">
+            <thead><tr><th>Buyer</th><th>Ticket</th><th>Qty</th></tr></thead>
+            <tbody>
+              {bookings.data?.map((b) => (
+                <tr key={b.id}><td>{b.user.email}</td><td>{b.ticket_type.name}</td><td>{b.ticket_quantity}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <Alert>{bookings.error}</Alert>
+      </section>
+    </>
+  );
+}

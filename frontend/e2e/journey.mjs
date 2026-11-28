@@ -1,0 +1,151 @@
+// Full user journey through the real UI against the real API:
+// organizer creates an event, a buyer books and pays, the organizer checks
+// them in (twice: the second scan must fail), and access rules hold.
+//
+//   E2E_BASE_URL   frontend URL (default http://localhost:5173)
+//   PASS_CODE_CMD  prints a reservation's QR pass code; {id} is replaced.
+//                  Default runs it in the dev API container.
+//   E2E_SHOTS      optional directory for screenshots
+import { chromium } from "playwright";
+import { execSync } from "node:child_process";
+
+const BASE = process.env.E2E_BASE_URL ?? "http://localhost:5173";
+const SHOTS = process.env.E2E_SHOTS;
+const PASS_CODE_CMD = process.env.PASS_CODE_CMD ??
+  `docker compose exec -T api python -c "from src.event.services.ticket_pass import pass_code; print(pass_code('{id}'))"`;
+const run = Date.now().toString(36).slice(-5);
+const errors = [];
+let step = 0;
+
+const browser = await chromium.launch();
+
+async function newPage(viewport = { width: 1280, height: 860 }) {
+  const ctx = await browser.newContext({ viewport });
+  const page = await ctx.newPage();
+  page.on("console", (m) => m.type() === "error" && errors.push(`console: ${m.text()}`));
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  return page;
+}
+async function shot(page, name) {
+  step += 1;
+  if (!SHOTS) return;
+  await page.screenshot({ path: `${SHOTS}/${String(step).padStart(2, "0")}-${name}.png`, fullPage: true });
+}
+function check(cond, msg) { if (!cond) throw new Error(`FAILED: ${msg}`); console.log(`ok - ${msg}`); }
+
+async function signup(page, role, username) {
+  await page.goto(`${BASE}/signup`);
+  await page.getByText(role === "ORG" ? "Host events" : "Buy tickets").click();
+  await page.getByLabel("Username").fill(username);
+  await page.getByLabel("Email").fill(`${username}@example.com`);
+  await page.getByLabel("Password", { exact: true }).fill("password123");
+  await page.getByLabel("Confirm password").fill("password123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByRole("button", { name: "Log out" }).waitFor();
+}
+
+// --- organizer creates an event and a ticket type
+const org = await newPage();
+await org.goto(BASE);
+await shot(org, "home-logged-out");
+await signup(org, "ORG", `org${run}`);
+await shot(org, "signed-up-organizer");
+await org.getByRole("link", { name: "Organizer" }).click();
+await org.getByRole("button", { name: "+ New event" }).click();
+await org.getByLabel("Event name").fill(`Jazz Night ${run}`);
+await org.getByLabel("Description").fill("An evening of live jazz.\nDoors open at 6 PM.");
+await org.getByLabel("Venue", { exact: true }).fill("Blue Note Hall");
+await org.getByLabel("City", { exact: true }).fill("Bengaluru");
+await org.getByLabel("Starts").fill("2027-04-10T19:00");
+await org.getByLabel("Ends").fill("2027-04-10T23:00");
+await org.getByLabel("Capacity").fill("120");
+await shot(org, "create-event-form");
+await org.getByRole("button", { name: "Create event" }).click();
+await org.getByText("Event created").waitFor();
+const eventUrl = org.url();
+const eventId = eventUrl.split("/").pop();
+check(eventUrl.includes("/organizer/events/"), "event created, landed on manage page");
+for (const [name, desc, price, qty] of [["General", "Standing", "799", "100"], ["VIP", "Front rows + drink", "2499", "20"]]) {
+  await org.getByPlaceholder("Name (e.g. VIP)").fill(name);
+  await org.getByPlaceholder("Description").fill(desc);
+  await org.getByPlaceholder("Price ₹").fill(price);
+  await org.getByPlaceholder("Quantity").fill(qty);
+  await org.getByRole("button", { name: "Add", exact: true }).click();
+  await org.getByRole("cell", { name, exact: true }).waitFor();
+}
+check(true, "two ticket types added");
+
+// --- attendee finds the event, books 2 VIP, pays
+const buyer = await newPage();
+await signup(buyer, "ATT", `fan${run}`);
+await buyer.goto(BASE);
+await buyer.getByPlaceholder("Search by name").fill(run);
+await shot(buyer, "events-search");
+await buyer.getByRole("link", { name: new RegExp(`Jazz Night ${run}`) }).click();
+await buyer.getByText("VIP").first().click();
+await buyer.getByLabel("Quantity").selectOption("2");
+await shot(buyer, "event-detail-selected");
+check(await buyer.getByText("₹4,998.00").isVisible(), "price shown for 2 × VIP");
+await buyer.getByRole("button", { name: "Reserve tickets" }).click();
+await buyer.waitForURL(/\/checkout\//);
+await buyer.getByText("Seats held for").waitFor();
+await shot(buyer, "checkout");
+await buyer.getByRole("button", { name: /^Pay / }).click();
+await buyer.waitForURL(/\/tickets$/);
+await buyer.getByText("Payment successful").waitFor();
+await shot(buyer, "my-tickets-paid");
+const reservationId = await buyer.evaluate(async () => {
+  const res = await fetch("/api/v1/reservations/me", { headers: { Authorization: `Bearer ${localStorage.getItem("tf_token")}` } });
+  return (await res.json()).find((r) => r.status === "completed")?.id ?? "";
+});
+await buyer.reload();
+check(!(await buyer.getByText("Payment successful").isVisible()), "success banner not shown again after refresh");
+check(reservationId.length === 36, "payment completed and redirected to My tickets");
+await buyer.getByRole("button", { name: "Show QR" }).click();
+await buyer.getByAltText("Ticket QR code").waitFor();
+await shot(buyer, "qr-modal");
+check(await buyer.getByAltText("Ticket QR code").evaluate((img) => img.naturalWidth > 100), "QR image rendered");
+await buyer.keyboard.press("Escape");
+
+// mobile layout check
+const mobile = await newPage({ width: 390, height: 844 });
+await mobile.goto(`${BASE}/events/${eventId}`);
+await mobile.getByText("VIP").first().waitFor();
+await shot(mobile, "mobile-event-detail");
+const overflow = await mobile.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+check(!overflow, "no horizontal scroll at phone width");
+
+// --- organizer sees analytics and checks the buyer in (QR content = pass code)
+const code = execSync(PASS_CODE_CMD.replace("{id}", reservationId)).toString().trim().split("\n").pop();
+await org.reload();
+await org.getByText("Bookings").waitFor();
+check(await org.getByText("₹4,998.00").first().isVisible(), "organizer revenue shows ₹4,998");
+await org.getByPlaceholder(/TKT1/).fill(code);
+await org.getByRole("button", { name: "Check in" }).click();
+await org.getByText(/Admitted 2 × VIP/).waitFor();
+await shot(org, "organizer-dashboard-checked-in");
+await org.getByPlaceholder(/TKT1/).fill(code);
+await org.getByRole("button", { name: "Check in" }).click();
+await org.getByText(/Already checked in/).waitFor();
+check(true, "second scan of the same pass rejected");
+await org.getByRole("button", { name: "Settle payout" }).click();
+await org.getByText(/Settled 1 payments/).waitFor();
+check(true, "payout settled");
+
+// --- buyer cannot open the organizer area; login errors are shown
+await buyer.goto(`${BASE}/organizer`);
+const redirected = await buyer.waitForURL((u) => new URL(u).pathname === "/", { timeout: 5000 }).then(() => true, () => false);
+check(redirected, `attendee redirected away from organizer area (at ${new URL(buyer.url()).pathname})`);
+const anon = await newPage();
+await anon.goto(`${BASE}/login`);
+await anon.getByLabel("Email").fill("nobody@example.com");
+await anon.getByLabel("Password").fill("wrongpass1");
+await anon.getByRole("button", { name: "Log in" }).click();
+await anon.getByRole("alert").waitFor();
+await shot(anon, "login-error");
+check((await anon.getByRole("alert").innerText()) === "Incorrect email or password.", "bad login shows a clear message");
+
+await browser.close();
+const unexpected = errors.filter((e) => !/401|409|Unauthorized/.test(e));  // 409 = deliberate double scan
+console.log(unexpected.length ? `BROWSER ERRORS:\n${unexpected.join("\n")}` : "no browser console errors");
+process.exit(unexpected.length ? 1 : 0);

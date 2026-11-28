@@ -25,7 +25,8 @@ def login_for_access_token(
         db, form_data.username, form_data.password)
 
     if not user:
-        raise AuthenticationErrorException()
+        # Same message either way, so login can't reveal which emails exist.
+        raise AuthenticationErrorException("Incorrect email or password.")
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token: str = AuthService.create_access_token(
         user_id=user.id, expires_delta=access_token_expires

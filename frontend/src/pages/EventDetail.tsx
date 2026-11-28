@@ -1,0 +1,135 @@
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { api, ApiError, newIdempotencyKey } from "../api";
+import { useAuth } from "../auth";
+import { Alert, Spinner } from "../components/ui";
+import { eventDate, eventGradient, money } from "../format";
+import { useLoad } from "../hooks";
+import type { QueueStatus } from "../types";
+
+export default function EventDetail() {
+  const { id = "" } = useParams();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const event = useLoad(() => api.event(id), [id]);
+  const types = useLoad(() => api.ticketTypes(id), [id]);
+  const [selected, setSelected] = useState<string>("");
+  const [quantity, setQuantity] = useState(1);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [queue, setQueue] = useState<QueueStatus | null>(null);
+  // Same key for retries of this exact selection, so a double click or a
+  // network retry can't create two reservations.
+  const attemptKey = useRef(newIdempotencyKey());
+
+  useEffect(() => { attemptKey.current = newIdempotencyKey(); }, [selected, quantity]);
+
+  const highDemand = event.data?.high_demand ?? false;
+
+  // High-demand events: check whether we're already queued/admitted, then poll.
+  useEffect(() => {
+    if (!highDemand || !user) return;
+    let stop = false;
+    const poll = () => api.queueStatus(id).then((s) => { if (!stop) setQueue(s); }).catch(() => {});
+    poll();
+    const timer = setInterval(poll, 3000);
+    return () => { stop = true; clearInterval(timer); };
+  }, [highDemand, user, id]);
+
+  const chosen = types.data?.find((t) => t.id === selected);
+
+  async function reserve() {
+    if (!user) { navigate("/login", { state: { from: `/events/${id}` } }); return; }
+    if (!chosen) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const reservation = await api.reserve(id, chosen.id, quantity, attemptKey.current);
+      navigate(`/checkout/${reservation.id}`);
+    } catch (e) {
+      setError((e as Error).message);
+      if (e instanceof ApiError && e.status === 409) types.reload(); // stock changed
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function joinQueue() {
+    if (!user) { navigate("/login", { state: { from: `/events/${id}` } }); return; }
+    try { setQueue(await api.joinQueue(id)); } catch (e) { setError((e as Error).message); }
+  }
+
+  if (event.loading) return <Spinner />;
+  if (event.error || !event.data) return <Alert>{event.error ?? "Event not found."}</Alert>;
+  const e = event.data;
+  const mustQueue = highDemand && queue?.status !== "admitted";
+
+  return (
+    <div className="detail">
+      <div className="detail-cover" style={{ background: eventGradient(e.id) }}>
+        <div>
+          {e.high_demand && <span className="badge badge-hot">High demand</span>}
+          <h1>{e.name}</h1>
+          <p>{eventDate(e.start_time)} · {e.venue}, {e.location}</p>
+        </div>
+      </div>
+      <div className="detail-grid">
+        <section>
+          <h2>About</h2>
+          <p className="prewrap">{e.description}</p>
+          <p className="muted">Hosted by {e.organizer_email}</p>
+        </section>
+        <aside className="card booking">
+          <h2>Tickets</h2>
+          {types.loading && <Spinner />}
+          {types.data?.length === 0 && <p className="muted">Tickets aren't on sale yet.</p>}
+          <div className="ticket-options">
+            {types.data?.map((t) => {
+              const soldOut = t.remaining_tickets === 0;
+              return (
+                <label key={t.id} className={`ticket-option${selected === t.id ? " selected" : ""}${soldOut ? " disabled" : ""}`}>
+                  <input type="radio" name="ticket" disabled={soldOut} checked={selected === t.id} onChange={() => { setSelected(t.id); setQuantity(1); }} />
+                  <div>
+                    <strong>{t.name}</strong>
+                    <span className="muted small">{t.description}</span>
+                  </div>
+                  <div className="right">
+                    <strong>{money(t.price)}</strong>
+                    <span className={`small ${t.remaining_tickets < 10 ? "warn" : "muted"}`}>{soldOut ? "Sold out" : `${t.remaining_tickets} left`}</span>
+                  </div>
+                </label>
+              );
+            })}
+          </div>
+          {chosen && (
+            <div className="qty-row">
+              <label htmlFor="qty">Quantity</label>
+              <select id="qty" value={quantity} onChange={(ev) => setQuantity(Number(ev.target.value))}>
+                {Array.from({ length: Math.min(10, chosen.remaining_tickets) }, (_, i) => i + 1).map((n) => <option key={n}>{n}</option>)}
+              </select>
+              <strong className="right">{money(Number(chosen.price) * quantity)}</strong>
+            </div>
+          )}
+          <Alert>{error}</Alert>
+          {mustQueue ? (
+            <div className="queue">
+              {queue?.status === "waiting" ? (
+                <p>You're in the queue: <strong>#{queue.position}</strong>. This page updates by itself.</p>
+              ) : (
+                <>
+                  <p className="muted small">This event is busy. Join the queue and we'll let you in shortly.</p>
+                  <button className="btn btn-primary btn-block" onClick={joinQueue}>Join the queue</button>
+                </>
+              )}
+            </div>
+          ) : (
+            <button className="btn btn-primary btn-block" disabled={user ? !chosen || busy : false} onClick={reserve}>
+              {busy ? "Holding seats…" : user ? "Reserve tickets" : "Log in to book"}
+            </button>
+          )}
+          {highDemand && queue?.status === "admitted" && <p className="muted small center">You're in! Reserve within {Math.ceil((queue.expires_in ?? 0) / 60)} min.</p>}
+        </aside>
+      </div>
+    </div>
+  );
+}
