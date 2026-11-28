@@ -10,16 +10,19 @@ x-app: &app
   restart: unless-stopped
 
 services:
-  # The only service with public ports; it terminates TLS.
+  # The only service with public ports: terminates TLS, serves the React
+  # build, and proxies /api to FastAPI.
   caddy:
-    image: caddy:2.8.4-alpine
+    build:
+      context: .
+      dockerfile: ./docker/prod/Caddy.Dockerfile
+    image: event_ticketing_web:prod
     restart: unless-stopped
     env_file: .env.prod
     ports:
       - "80:80"
       - "443:443"
     volumes:
-      - ./docker/prod/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data   # certificates; losing it means re-issuing
       - caddy_config:/config
     depends_on:

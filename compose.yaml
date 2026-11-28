@@ -47,6 +47,22 @@ services:
       redis:
         condition: service_healthy
 
+  # React dev server with hot reload: http://localhost:5173
+  web:
+    image: node:22.12-alpine
+    working_dir: /web
+    command: sh -c "npm ci --no-audit --no-fund && npm run dev -- --host 0.0.0.0"
+    environment:
+      API_TARGET: http://api:8000
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+    ports:
+      - 5173:5173
+    volumes:
+      - ./frontend:/web
+      - /web/node_modules   # container's own deps, not the host's
+    depends_on:
+      - api
+
   redis:
     image: redis:7-alpine
     ports:

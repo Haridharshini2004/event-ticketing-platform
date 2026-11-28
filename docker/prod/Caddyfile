@@ -3,10 +3,27 @@
 # DOMAIN unset: plain HTTP on :80, only for a first smoke test.
 {$DOMAIN::80} {
 	encode gzip
-	reverse_proxy api:8000
+
+	# API and its docs go to FastAPI; everything else is the React app.
+	@api path /api/* /docs /docs/* /redoc /openapi.json
+	handle @api {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		root * /srv
+		# Hashed build assets never change; index.html must always revalidate.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		# Client-side routes (/events/123, /tickets) all load index.html.
+		try_files {path} /index.html
+		file_server
+	}
+
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
 		-Server
 	}
 }

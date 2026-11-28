@@ -6,3 +6,5 @@
 celerybeat-schedule
 infra
 loadtests/scenario.json
+frontend/node_modules
+frontend/dist

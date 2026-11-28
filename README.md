@@ -4,12 +4,13 @@
 
 <!-- ![Project Logo](https://via.placeholder.com/150x150/0066cc/ffffff?text=LOGO) -->
 
-**A scalable event ticket booking platform built with modern backend technologies**
+**Full-stack event ticketing: a FastAPI backend that stays correct under flash-sale traffic, with a React frontend**
 
 [![CI](https://github.com/Haridharshini2004/event-ticketing-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/Haridharshini2004/event-ticketing-platform/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.11+-blue.svg)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-brightgreen.svg)](https://fastapi.tiangolo.com)
+[![React](https://img.shields.io/badge/React-18-61dafb.svg)](https://react.dev)
 [![Docker](https://img.shields.io/badge/Docker-20.10+-blue.svg)](https://docker.com)
 
 Extends [degisew/event_ticketing_fastapi](https://github.com/degisew/event_ticketing_fastapi) (MIT) by Degisew Mengist.
@@ -18,7 +19,13 @@ Extends [degisew/event_ticketing_fastapi](https://github.com/degisew/event_ticke
 
 ## Overview
 
-An event ticketing backend built to stay correct under flash-sale traffic: no overselling, no double charges, and a ledger that always balances.
+An event ticketing platform built to stay correct under flash-sale traffic: no overselling, no double charges, and a ledger that always balances. Buyers browse events, hold seats for 15 minutes, pay and get a QR entry pass. Organizers create events, track sales and check people in at the door.
+
+| Browse events | Book | Pay |
+|---|---|---|
+| ![Events](docs/screenshots/home.png) | ![Event detail](docs/screenshots/event-detail.png) | ![Checkout](docs/screenshots/checkout.png) |
+| **QR entry pass** | **Organizer dashboard** | **Mobile** |
+| ![Ticket QR](docs/screenshots/ticket-qr.png) | ![Organizer dashboard](docs/screenshots/organizer-dashboard.png) | ![Mobile](docs/screenshots/mobile.png) |
 
 **What this fork adds** to the original CRUD app (see the commit history):
 
@@ -29,6 +36,9 @@ An event ticketing backend built to stay correct under flash-sale traffic: no ov
 - HMAC-signed organizer webhooks with exponential-backoff retries and SSRF protection
 - Organizer analytics, JSON logs with request IDs carried into Celery tasks
 - Admin-only endpoints, organizer-only event data, and restricted sign-up roles
+- HMAC-signed QR entry passes with single-use check-in (two gates scanning one pass admit it once)
+- React + TypeScript frontend: browsing, seat holds with a countdown, Razorpay or demo checkout, QR tickets, and an organizer dashboard with analytics and door check-in
+- Browser end-to-end test of the whole journey in CI, alongside the backend tests
 - AWS deployment as code: Terraform for EC2, RDS, S3, optional ElastiCache and a budget alert; Caddy for HTTPS
 - A connection-pool deadlock found by the load test and fixed (commit "Add Locust load test")
 
@@ -60,21 +70,21 @@ An event ticketing backend built to stay correct under flash-sale traffic: no ov
 ## Quick Start
 
 ```bash
-# Clone the repo
 git clone https://github.com/Haridharshini2004/event-ticketing-platform.git
 cd event-ticketing-platform
-
-# Run with Docker
-docker compose up --build
-
-# OR run locally
-python -m venv venv
-source venv/bin/activate  # Windows: venv\Scripts\activate
-pip install -r requirements/dev.txt
-fastapi dev main.py
+cp .env.example .env            # dummy development values; edit as needed
+docker compose up --build -d
+docker compose exec api alembic upgrade head
+docker compose exec api python -m scripts.seed_demo   # optional demo data
 ```
 
-**Access**: [http://localhost:8000](http://localhost:8000) for API, [http://localhost:8000/docs](http://localhost:8000/docs) for API docs.
+| | URL |
+|---|---|
+| Web app | http://localhost:5173 |
+| API docs (Swagger) | http://localhost:8000/docs |
+| pgAdmin | http://localhost:8001 |
+
+Demo logins (password `demo12345`): `organizer@demo.com` (organizer), `priya@demo.com` (attendee).
 
 ## Project Structure
 
@@ -83,9 +93,13 @@ fastapi dev main.py
 ├── docker
 │     └── dev/          
 │          └── Dockerfile # FastAPI API Dockerfile for development environment
-├── src/                  # Custom Apps collection
-├── docs/                 # Documentation files
-├── scripts/              # Custom scripts
+├── frontend/             # React + TypeScript app (Vite); e2e/ holds the browser journey test
+├── infra/                # Terraform for AWS
+├── loadtests/            # Locust load test and post-run checks
+├── src/                  # FastAPI apps: account, auth, event, payment, ledger, webhook
+├── tests/                # pytest suite (real Postgres and Redis)
+├── docs/screenshots/     # README images
+├── scripts/              # make_superuser, seed_demo
 ├── .env                  # Environment variables (you will create this)
 ├── compose.yaml          # Docker Compose configuration file
 └── README.md             # This README file
@@ -194,7 +208,12 @@ fastapi dev main.py
 
 **Ledger**: each purchase writes a balanced debit/credit pair in the same DB transaction. `POST /api/v1/ledger/events/{event_id}/payouts` settles to the organizer, less a 5% fee.
 
-**Tests**: `docker compose exec api pytest` (rebuild the image first).
+**Tests**:
+
+- Backend: `docker compose exec api pytest`
+- Browser journey (organizer creates an event, a buyer pays, the organizer checks them in, a second scan is rejected): `cd frontend && npm ci && npx playwright install chromium && npm run e2e`
+
+CI runs both on every push, plus a frontend typecheck/build and `terraform validate`.
 
 ## Payments and Access
 
@@ -249,10 +268,11 @@ If port 6379 is taken, set `REDIS_HOST_PORT`.
 **Tech Stack**:
 
 - **Backend**: FastAPI, SQLAlchemy 2, Alembic, Pydantic v2
+- **Frontend**: React 18, TypeScript, React Router, Vite (no UI library; hand-written CSS with dark mode)
 - **Data**: PostgreSQL 16, Redis 7
 - **Background work**: Celery worker and beat
 - **Payments**: Razorpay
-- **Testing**: pytest against real Postgres and Redis, Locust load tests, GitHub Actions CI
+- **Testing**: pytest against real Postgres and Redis, Playwright browser journey, Locust load tests, GitHub Actions CI
 - **Infrastructure**: Docker, Terraform (AWS EC2, RDS, S3, ElastiCache, Budgets), Caddy
 
 <!-- ## Testing

@@ -1,7 +1,7 @@
 # Deploying to AWS
 
-One EC2 instance with an Elastic IP (Caddy for HTTPS, API, Celery worker and
-beat, and Redis unless you choose ElastiCache), RDS Postgres 16, a private S3
+One EC2 instance with an Elastic IP (Caddy for HTTPS and the React app, API,
+Celery worker and beat, and Redis unless you choose ElastiCache), RDS Postgres 16, a private S3
 bucket for event images, and a monthly AWS budget alert. This has been checked
 with `terraform validate` but **not applied to a real account**.
 
@@ -100,7 +100,18 @@ curl -f https://<DOMAIN>/docs >/dev/null && echo OK
 docker compose logs caddy | grep -i certificate   # should say "certificate obtained"
 ```
 
-Create your account through the API, then make it an admin:
+The site is at `https://<DOMAIN>` (React app) with the API under `/api` and
+its docs at `/docs`. The Caddy image builds the frontend, so `docker compose build`
+covers both.
+
+For a demo with sample events (only with `PAYMENT_PROVIDER=fake`, since it
+records payments directly):
+
+```bash
+docker compose run --rm -e PAYMENT_PROVIDER=fake api python -m scripts.seed_demo
+```
+
+Create your account on the site, then make it an admin:
 
 ```bash
 docker compose exec api python -m scripts.make_superuser you@example.com
@@ -110,7 +121,8 @@ To update: repeat step 3, then step 5.
 
 ## Notes
 
-- **HTTPS:** Caddy is the only container with public ports. It obtains and
+- **HTTPS:** Caddy is the only container with public ports. It serves the
+  React build, proxies `/api` to FastAPI (same origin, so no CORS), and obtains and
   renews the Let's Encrypt certificate, redirects HTTP to HTTPS, and sends
   HSTS. Port 80 must stay open for renewals. If `DOMAIN` is empty, it serves
   plain HTTP on port 80, which is only for a first smoke test. In that case,
