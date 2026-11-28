@@ -23,7 +23,7 @@ An advanced Online Event Ticketing System that enables users to seamlessly brows
 
 - Secure JWT authentication and role-based access control.
 - Containerized deployment with Docker.
-- Background task processing with FastAPI BackgroundTask.
+- Background processing with Celery (webhooks, queue admission, expiry) and FastAPI BackgroundTasks (email).
 - QR code ticket generation and sending them through email.
 - Ticket booking before payment with expiration time.
 
@@ -180,6 +180,38 @@ fastapi dev main.py
 
 **Tests**: `docker compose exec api pytest` (rebuild the image first).
 
+## Traffic, Integrations, and Operations
+
+**Waiting queue**: for events with `high_demand: true`, buyers call `POST /api/v1/events/{id}/queue/join`, poll `/queue/status`, and can reserve once admitted. Celery beat admits `WAITING_QUEUE_ADMIT_BATCH_SIZE` users every 5s. One admission buys one reservation.
+
+**Caching**: event list, event detail, and ticket type list are cached in Redis under versioned keys. A write bumps the version after commit, so a slow reader cannot put stale data back (a risk with delete-on-write).
+
+**Webhooks**: register with `POST /api/v1/webhooks/`. Bookings are delivered with `X-Signature: sha256=HMAC(secret, "<X-Timestamp>.<body>")`, retried with exponential backoff up to 6 attempts. Delivery is at least once: de-duplicate on `X-Delivery-ID`. Private and metadata addresses are rejected.
+
+**Analytics**: `GET /api/v1/events/{id}/analytics` (organizer only) returns revenue, attendance, sell-through, and running daily revenue.
+
+**Observability**: JSON logs with a `request_id` shared by the API request (`X-Request-ID`) and the Celery tasks it enqueues.
+
+**Deployment**: see [DEPLOY.md](DEPLOY.md).
+
+## Load Test
+
+500 buyers compete for 50 tickets against 4 API workers:
+
+```bash
+loadtests/run.sh db_lock
+loadtests/run.sh redis_atomic
+```
+
+The script recreates the app containers, runs Locust, then checks the database. Two runs of each on one development machine (API, database, and load generator together, so compare the strategies rather than treating these as capacity figures):
+
+| Strategy | Failed requests | Reserve median | Reserve max | Requests/s | Sold / stock |
+|----------|-----------------|----------------|-------------|------------|--------------|
+| `db_lock` | 0 | 1200 ms | ~2.1 s | 221-227 | 50 / 50 |
+| `redis_atomic` | 0 | ~600 ms | ~1.1 s | 292-295 | 50 / 50 |
+
+If port 6379 is taken, set `REDIS_HOST_PORT`.
+
 ## Architecture
 
 **Tech Stack**:
@@ -205,27 +237,7 @@ docker compose exec api pytest
 
 ## Deployment
 
-<details>
-<summary><strong>Show Deployment Details</strong></summary>
-
-### Production
-
-```bash
-
-# Run with Docker Compose
-docker-compose -f compose.prod.yaml up -d
-```
-
-### Environment Variables
-
-```bash
-DATABASE_URL=postgresql://user:pass@host:5432/db
-REDIS_URL=redis://host:6379/0
-SECRET_KEY=your-secret-key
-ALLOWED_HOSTS=your-domain.com
-```
-
-</details>
+See [DEPLOY.md](DEPLOY.md) for AWS (Terraform).
 
 ## License
 

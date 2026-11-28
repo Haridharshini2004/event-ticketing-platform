@@ -55,6 +55,8 @@ class Event(AbstractBaseModel):
     def organizer_email(self) -> str:
         return self.organizer.email
 
+    image_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
     def __repr__(self) -> str:
         return f"Event {self.name} by {self.organizer.username}"
 

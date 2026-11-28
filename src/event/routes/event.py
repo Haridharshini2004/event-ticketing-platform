@@ -1,5 +1,5 @@
 from uuid import UUID
-from fastapi import Header, Request
+from fastapi import Header, Request, UploadFile
 from fastapi.routing import APIRouter
 from src.account.dependencies import CurrentUser
 from src.core.db import DbSession
@@ -12,6 +12,7 @@ from src.event.schemas.reservation import (
 )
 from src.event.schemas.ticket import TicketTypeResponseSchema, TicketTypeSchema, UpdateTicketTypeSchema
 from src.event.services.event import EventService
+from src.event.services.image import EventImageService, MAX_IMAGE_BYTES
 from src.event.services.analytics import AnalyticsService
 from src.event.schemas.analytics import EventAnalyticsSchema
 from src.event.services.reservation import ReservationService
@@ -141,3 +142,16 @@ def event_analytics(
     db: DbSession, event_id: UUID, current_user: CurrentUser
 ) -> EventAnalyticsSchema:
     return AnalyticsService.for_event(db, event_id, current_user.id)
+
+
+@router.put("/{event_id}/image")
+def upload_event_image(
+    db: DbSession, event_id: UUID, file: UploadFile, current_user: CurrentUser
+) -> dict[str, str]:
+    data = file.file.read(MAX_IMAGE_BYTES + 1)
+    return {"image_url": EventImageService.upload(db, event_id, current_user.id, data)}
+
+
+@router.get("/{event_id}/image")
+def get_event_image(db: DbSession, event_id: UUID) -> dict[str, str]:
+    return {"image_url": EventImageService.get_url(db, event_id)}

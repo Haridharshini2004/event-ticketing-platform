@@ -56,6 +56,11 @@ class Settings(BaseSettings):
 
     EMAILS_ENABLED: bool = True
 
+    # Empty bucket disables event image uploads. Credentials come from the
+    # EC2 instance role, never from settings.
+    AWS_S3_BUCKET: str = ""
+    AWS_REGION: str = "ap-south-1"
+
     IDEMPOTENCY_KEY_TTL_SECONDS: int = 24 * 60 * 60
 
     # "ignore": .env also carries variables meant for compose, not the app.

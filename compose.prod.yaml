@@ -1,0 +1,40 @@
+# Runs on the EC2 host. Postgres is RDS; settings come from .env.prod.
+x-app: &app
+  build:
+    context: .
+    dockerfile: ./docker/prod/Dockerfile
+  image: event_ticketing:prod
+  env_file: .env.prod
+  restart: unless-stopped
+  depends_on:
+    redis:
+      condition: service_healthy
+
+services:
+  api:
+    <<: *app
+    ports:
+      - "80:8000"
+
+  celery_worker:
+    <<: *app
+    command: celery -A src.core.celery_app worker --loglevel=info --concurrency=2
+
+  celery_beat:
+    <<: *app
+    command: celery -A src.core.celery_app beat --loglevel=info
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  redis_data:
