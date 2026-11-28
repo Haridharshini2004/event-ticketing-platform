@@ -21,6 +21,19 @@ def get_request_id() -> str:
     return request_id_ctx_var.get()
 
 
+def route_template(request: Request) -> str:
+    """/api/v1/events/9f1c... -> /api/v1/events/{event_id}, so metric labels
+    stay bounded however many events exist. Built from the real path and its
+    path params rather than the matched route object, whose path is relative
+    to its sub-router in recent FastAPI versions (the /api/v1 prefix is lost)."""
+    if request.scope.get("route") is None:
+        return "unmatched"  # 404s: never label by arbitrary client paths
+    path = request.url.path
+    for name, value in request.scope.get("path_params", {}).items():
+        path = path.replace(f"/{value}", f"/{{{name}}}", 1)
+    return path
+
+
 class CorrelationIdMiddleware(BaseHTTPMiddleware):
     async def dispatch(
         self, request: Request, call_next: RequestResponseEndpoint
@@ -34,8 +47,7 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
             access_logger.info(
                 f"{request.method} {request.url.path} {response.status_code} "
                 f"{elapsed * 1000:.1f}ms")
-            # Template, not raw path: bounded label cardinality.
-            route = getattr(request.scope.get("route"), "path", "unmatched")
+            route = route_template(request)
             if route != "/metrics":
                 HTTP_REQUESTS.labels(request.method, route, response.status_code).inc()
                 HTTP_LATENCY.labels(request.method, route).observe(elapsed)

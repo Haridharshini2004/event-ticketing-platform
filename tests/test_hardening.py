@@ -174,7 +174,15 @@ def test_health_and_metrics(make_sale, client, monkeypatch):
     reserve(make_sale(stock=1))
     body = client.get("/metrics").text
     assert 'tickets_reserved_total{strategy="db_lock"}' in body
-    assert 'route="/health/ready"' in body  # templated routes, not raw paths
+    assert 'route="/health/ready"' in body
+    sale = make_sale(stock=1)
+    client.get(f"/api/v1/events/{sale.event_id}")
+    client.get("/no/such/path/123")
+    body = client.get("/metrics").text
+    # Full template with prefix and parameter names, never raw ids or 404 paths.
+    assert 'route="/api/v1/events/{event_id}"' in body
+    assert str(sale.event_id) not in body and "/no/such" not in body
+    assert 'route="unmatched",status="404"' in body
 
     def down(*a, **k):
         raise RedisConnectionError("down")
