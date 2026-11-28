@@ -1,5 +1,6 @@
 from collections.abc import Callable
 
+import sentry_sdk
 from fastapi import Request, status
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
@@ -141,8 +142,9 @@ def register_global_exceptions(app: Callable) -> None:
     def internal_invariant_exception_handler(
         request: Request, exc: InternalInvariantError
     ) -> JSONResponse:
-        # TODO: To see the technical related error, you should do that
-        # TODO: in logger since internal errors are our mistakes.
+        # Our own "can't happen" errors: report them (handled exceptions
+        # don't reach Sentry on their own). No-op without SENTRY_DSN.
+        sentry_sdk.capture_exception(exc)
         logger.error(f"{exc.message}")
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

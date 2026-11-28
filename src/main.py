@@ -11,12 +11,14 @@ from src.core.config import settings
 from src.core.exceptions import register_global_exceptions
 from src.core.health import router as health_router
 from src.core.middleware import CorrelationIdMiddleware
+from src.core.observability import init_error_tracking
 from src.core.routes import router as core_router
 from src.event.router import router as event_router
 from src.ledger.routes import router as ledger_router
 from src.payment.routes import router as payment_router
 from src.webhook.routes import router as webhook_router
 
+init_error_tracking()
 app = FastAPI()
 
 app.add_middleware(CorrelationIdMiddleware)

@@ -66,6 +66,11 @@ class Settings(BaseSettings):
     # EC2 instance role, never from settings.
     AWS_S3_BUCKET: str = ""
     AWS_REGION: str = "ap-south-1"
+    # Error tracking; empty disables it. GIT_SHA tags events with the release.
+    SENTRY_DSN: str = ""
+    SENTRY_TRACES_SAMPLE_RATE: float = 0.0
+    GIT_SHA: str = "dev"
+
     # Used instead of S3 when AWS_S3_BUCKET is empty.
     MEDIA_DIR: str = "media"
 

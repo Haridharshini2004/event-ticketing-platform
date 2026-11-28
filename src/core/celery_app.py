@@ -17,6 +17,11 @@ celery_app = Celery(
 # process-wide default.
 celery_app.set_default()
 
+# Task failures go to Sentry too (no-op without SENTRY_DSN).
+from src.core.observability import init_error_tracking  # noqa: E402
+
+init_error_tracking()
+
 celery_app.conf.update(
     task_serializer="json",
     accept_content=["json"],

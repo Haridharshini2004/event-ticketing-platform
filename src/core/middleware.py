@@ -3,6 +3,7 @@ import time
 import uuid
 from contextvars import ContextVar
 
+import sentry_sdk
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import Response
@@ -45,6 +46,9 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
         from src.audit.service import client_ip_var, user_agent_var
         client_ip_var.set(request.client.host if request.client else None)
         user_agent_var.set(request.headers.get("user-agent"))
+        # Sentry reports a crash after this middleware has unwound, so put
+        # the id on Sentry's per-request scope now (no-op without a DSN).
+        sentry_sdk.set_tag("request_id", request_id)
         started = time.perf_counter()
         try:
             response = await call_next(request)
