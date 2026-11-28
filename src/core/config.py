@@ -65,6 +65,8 @@ class Settings(BaseSettings):
     # EC2 instance role, never from settings.
     AWS_S3_BUCKET: str = ""
     AWS_REGION: str = "ap-south-1"
+    # Used instead of S3 when AWS_S3_BUCKET is empty.
+    MEDIA_DIR: str = "media"
 
     IDEMPOTENCY_KEY_TTL_SECONDS: int = 24 * 60 * 60
 

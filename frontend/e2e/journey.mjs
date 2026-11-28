@@ -8,6 +8,7 @@
 //   E2E_SHOTS      optional directory for screenshots
 import { chromium } from "playwright";
 import { execSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:5173";
 const SHOTS = process.env.E2E_SHOTS;
@@ -74,6 +75,10 @@ for (const [name, desc, price, qty] of [["General", "Standing", "799", "100"], [
   await org.getByRole("cell", { name, exact: true }).waitFor();
 }
 check(true, "two ticket types added");
+// Photo upload: the real file goes through validation and re-encoding.
+await org.locator('input[type="file"]').setInputFiles(fileURLToPath(new URL("../../scripts/demo_images/comedy.jpg", import.meta.url)));
+await org.getByText("Change photo").waitFor();
+check(await org.locator("img.photo-preview").evaluate((img) => img.complete && img.naturalWidth > 0), "event photo uploaded and shown");
 
 // --- attendee finds the event, books 2 VIP, pays
 const buyer = await newPage();
@@ -81,7 +86,9 @@ await signup(buyer, "ATT", `fan${run}`);
 await buyer.goto(BASE);
 await buyer.getByPlaceholder("Search by name").fill(run);
 await shot(buyer, "events-search");
-await buyer.getByRole("link", { name: new RegExp(`Jazz Night ${run}`) }).click();
+const card = buyer.getByRole("link", { name: new RegExp(`Jazz Night ${run}`) });
+check(await card.locator("img.event-img").evaluate((img) => img.complete && img.naturalWidth > 0), "photo shown on the event card");
+await card.click();
 await buyer.getByText("VIP").first().click();
 await buyer.getByLabel("Quantity").selectOption("2");
 await shot(buyer, "event-detail-selected");
@@ -119,7 +126,8 @@ check(!overflow, "no horizontal scroll at phone width");
 const code = execSync(PASS_CODE_CMD.replace("{id}", reservationId)).toString().trim().split("\n").pop();
 await org.reload();
 await org.getByText("Bookings").waitFor();
-check(await org.getByText("₹4,998.00").first().isVisible(), "organizer revenue shows ₹4,998");
+await org.locator(".stat strong", { hasText: "₹4,998.00" }).waitFor();
+check(true, "organizer revenue shows ₹4,998");
 await org.getByPlaceholder(/TKT1/).fill(code);
 await org.getByRole("button", { name: "Check in" }).click();
 await org.getByText(/Admitted 2 × VIP/).waitFor();

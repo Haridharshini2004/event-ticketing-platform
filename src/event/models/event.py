@@ -57,6 +57,11 @@ class Event(AbstractBaseModel):
 
     image_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
+    @property
+    def image_url(self) -> str | None:
+        from src.event.media import image_url
+        return image_url(self.image_key)
+
     def __repr__(self) -> str:
         return f"Event {self.name} by {self.organizer.username}"
 

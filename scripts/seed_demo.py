@@ -9,6 +9,7 @@ Safe to re-run: existing demo users and events are left alone.
 Logins (password demo12345): organizer@demo.com, priya@demo.com
 """
 import uuid
+from pathlib import Path
 from datetime import datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
@@ -28,9 +29,11 @@ from src.event.cache_keys import EVENT_LIST, event_namespace
 from src.event.models.event import Event
 from src.event.schemas.reservation import PurchaseRequestSchema, ReservationSchema
 from src.event.schemas.ticket import TicketTypeSchema
+from src.event.services.image import EventImageService
 from src.event.services.reservation import ReservationService
 from src.event.services.ticket_type import TicketTypeService
 
+IMAGES = Path(__file__).parent / "demo_images"  # credits in CREDITS.md
 PASSWORD = "demo12345"  # nosec B105 - published demo login, demo data only
 ORGANIZER = ("organizer", "organizer@demo.com", "ORG")
 ATTENDEES = [("priya", "priya@demo.com"), ("arjun", "arjun@demo.com"),
@@ -40,6 +43,7 @@ now = datetime.now().replace(minute=0, second=0, microsecond=0)
 EVENTS = [
     {
         "name": "Sunburn Arena: Chennai",
+        "image": "festival.jpg",
         "description": "A night of electronic music with three headline DJs.\n"
                        "Gates open at 5 PM. 18+ only.",
         "venue": "YMCA Grounds", "location": "Chennai", "days": 21, "hours": 6,
@@ -51,6 +55,7 @@ EVENTS = [
     },
     {
         "name": "Stand-up Comedy Night",
+        "image": "comedy.jpg",
         "description": "Five comics, one mic, zero chill. Recommended for 16+.",
         "venue": "Phoenix Marketcity Auditorium", "location": "Bengaluru",
         "days": 9, "hours": 2,
@@ -59,6 +64,7 @@ EVENTS = [
     },
     {
         "name": "Carnatic Music Festival",
+        "image": "classical.jpg",
         "description": "Three evenings of classical Carnatic music by acclaimed artists.",
         "venue": "Music Academy", "location": "Chennai", "days": 34, "hours": 3,
         "types": [("Balcony", "Upper level", "300", 300), ("Hall", "Ground floor", "750", 200)],
@@ -66,6 +72,7 @@ EVENTS = [
     },
     {
         "name": "PyCon India Meetup",
+        "image": "tech-talk.jpg",
         "description": "Talks on FastAPI, async Python and data engineering, "
                        "followed by networking.",
         "venue": "NIMHANS Convention Centre", "location": "Bengaluru",
@@ -76,6 +83,7 @@ EVENTS = [
     },
     {
         "name": "Mumbai Food Truck Festival",
+        "image": "food-truck.jpg",
         "description": "40+ food trucks, live bands and a craft beverage garden.",
         "venue": "MMRDA Grounds, BKC", "location": "Mumbai", "days": 27, "hours": 10,
         "types": [("Day Pass", "Entry for one day", "349", 1000)],
@@ -98,6 +106,12 @@ def get_or_create_user(db, username, email, role_code) -> User:
     return user
 
 
+def attach_photo(db, event_id, organizer_id, filename: str) -> None:
+    """Goes through the real upload path (validation, re-encode, storage)."""
+    data = (IMAGES / filename).read_bytes()
+    EventImageService.upload(db, event_id, organizer_id, data)
+
+
 def main() -> None:
     if settings.PAYMENT_PROVIDER != "fake":
         raise SystemExit("Seed demo data with PAYMENT_PROVIDER=fake; it records payments directly.")
@@ -107,9 +121,14 @@ def main() -> None:
                   for name, email in ATTENDEES}
 
         for spec in EVENTS:
-            if db.scalar(select(Event).where(Event.name == spec["name"],
-                                             Event.organizer_id == organizer.id)):
-                print(f"exists: {spec['name']}")
+            existing = db.scalar(select(Event).where(
+                Event.name == spec["name"], Event.organizer_id == organizer.id))
+            if existing:
+                if not existing.image_key:
+                    attach_photo(db, existing.id, organizer.id, spec["image"])
+                    print(f"exists, photo added: {spec['name']}")
+                else:
+                    print(f"exists: {spec['name']}")
                 continue
             start = now + timedelta(days=spec["days"])
             event = Event(
@@ -137,6 +156,7 @@ def main() -> None:
                 ReservationService.purchase_tickets(
                     db, buyer, reservation.id, PurchaseRequestSchema(
                         payment_method="card", amount=ticket_type.price * quantity))
+            attach_photo(db, event.id, organizer.id, spec["image"])
             if spec.get("high_demand"):
                 event = db.get(Event, event.id)
                 event.high_demand = True

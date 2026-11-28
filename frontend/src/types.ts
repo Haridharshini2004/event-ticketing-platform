@@ -22,6 +22,7 @@ export interface EventItem {
   end_time: string;
   high_demand: boolean;
   organizer_email: string;
+  image_url?: string | null;
 }
 
 export interface TicketType {

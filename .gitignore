@@ -183,3 +183,6 @@ cython_debug/
 .pypirc
 loadtests/scenario.json
 .env.prod
+
+# Locally stored event photos (dev)
+/media/

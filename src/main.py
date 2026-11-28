@@ -1,4 +1,8 @@
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+from src.core.config import settings
 from src.core.celery_app import celery_app  # noqa: F401
 from src.auth.routes import router as auth_router
 from src.core.routes import router as core_router
@@ -26,3 +30,9 @@ app.include_router(webhook_router, prefix="/api/v1")
 app.include_router(payment_router, prefix="/api/v1")
 
 register_global_exceptions(app)
+
+if not settings.AWS_S3_BUCKET:
+    # Local photo storage (dev / single-server demo). StaticFiles resolves
+    # paths safely, so ../ can't escape the media directory.
+    Path(settings.MEDIA_DIR).mkdir(parents=True, exist_ok=True)
+    app.mount("/api/v1/media", StaticFiles(directory=settings.MEDIA_DIR), name="media")

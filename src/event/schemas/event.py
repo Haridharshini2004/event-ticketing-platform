@@ -31,6 +31,7 @@ class UpdateEventSchema(BaseModel):
 
 class EventResponseSchema(EventSchema, BaseResponseSchema):
     organizer_email: str
+    image_url: str | None = None
 
     model_config: ConfigDict = {
         "from_attributes": True

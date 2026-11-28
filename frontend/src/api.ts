@@ -33,7 +33,7 @@ function errorMessage(body: unknown, fallback: string): string {
   return fallback;
 }
 
-interface Options { method?: string; body?: unknown; form?: URLSearchParams; idempotencyKey?: string; raw?: boolean }
+interface Options { method?: string; body?: unknown; form?: URLSearchParams | FormData; idempotencyKey?: string; raw?: boolean }
 
 async function request<T>(path: string, opts: Options = {}): Promise<T> {
   const headers: Record<string, string> = {};
@@ -85,8 +85,13 @@ export const api = {
   },
   myEvents: () => request<EventItem[]>("/events/mine"),
   event: (id: string) => request<EventItem>(`/events/${id}`),
-  createEvent: (body: Omit<EventItem, "id" | "organizer_email">) =>
+  createEvent: (body: Omit<EventItem, "id" | "organizer_email" | "image_url">) =>
     request<EventItem>("/events/", { method: "POST", body }),
+  uploadEventImage: (eventId: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<{ image_url: string }>(`/events/${eventId}/image`, { method: "PUT", form });
+  },
   ticketTypes: (eventId: string) => request<TicketType[]>(`/events/${eventId}/ticket_types`),
   createTicketType: (eventId: string, body: { name: string; description: string; price: string; total_tickets: number }) =>
     request<TicketType>(`/events/${eventId}/ticket_types`, { method: "POST", body }),

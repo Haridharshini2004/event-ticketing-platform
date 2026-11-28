@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
-import { Alert, Spinner } from "../components/ui";
+import { Alert, EventImage, Spinner } from "../components/ui";
 import { eventDate, money, percent } from "../format";
 import { useFlash, useLoad } from "../hooks";
 import type { Analytics, CheckIn } from "../types";
@@ -35,6 +35,22 @@ export default function OrganizerEvent() {
   const [checkIn, setCheckIn] = useState<{ ok?: CheckIn; error?: string } | null>(null);
   const [payout, setPayout] = useState<string | null>(null);
   const [payoutError, setPayoutError] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  async function uploadPhoto(file: File) {
+    if (file.size > 5 * 1024 * 1024) { setPhotoError("Image must be 5 MB or smaller."); return; }
+    setUploading(true);
+    setPhotoError(null);
+    try {
+      setPhoto((await api.uploadEventImage(id, file)).image_url);
+    } catch (err) {
+      setPhotoError((err as Error).message);
+    } finally {
+      setUploading(false);
+    }
+  }
 
   async function addTicketType(e: FormEvent) {
     e.preventDefault();
@@ -80,6 +96,23 @@ export default function OrganizerEvent() {
         <Link className="btn btn-ghost" to={`/events/${id}`}>View public page</Link>
       </div>
       {created && <Alert kind="success">Event created. Add a ticket type below to start selling.</Alert>}
+
+      <section className="card photo-card">
+        <EventImage src={photo ?? event.data.image_url} alt={`${event.data.name} photo`} className="photo-preview" />
+        <div>
+          <h2>Event photo</h2>
+          <p className="muted small">Shown on the event list and page. JPEG, PNG or WebP up to 5 MB; it's resized and location data is removed.</p>
+          <label className="btn btn-ghost">
+            {uploading ? "Uploading…" : event.data.image_url || photo ? "Change photo" : "Upload photo"}
+            <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={uploading} onChange={(ev) => {
+              const file = ev.target.files?.[0];
+              ev.target.value = "";
+              if (file) uploadPhoto(file);
+            }} />
+          </label>
+          <Alert>{photoError}</Alert>
+        </div>
+      </section>
 
       <div className="stats">
         <div className="stat card"><span>Revenue</span><strong>{a ? money(a.revenue) : "—"}</strong></div>

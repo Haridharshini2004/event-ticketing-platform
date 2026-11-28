@@ -12,7 +12,8 @@ RUN pip install --no-cache-dir -r requirements/prod.txt
 
 COPY --chown=app:app . .
 # app.log and celerybeat-schedule are written to the working directory.
-RUN chown app:app /usr/src/app
+# media/ holds event photos when S3 isn't configured (a volume in prod).
+RUN mkdir -p /usr/src/app/media && chown app:app /usr/src/app /usr/src/app/media
 USER app
 
 EXPOSE 8000

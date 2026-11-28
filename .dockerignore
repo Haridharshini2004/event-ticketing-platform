@@ -8,3 +8,4 @@ infra
 loadtests/scenario.json
 frontend/node_modules
 frontend/dist
+media

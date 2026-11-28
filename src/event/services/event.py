@@ -42,7 +42,8 @@ class EventService:
     ) -> list[EventResponseSchema]:
         # Not cached: small, per-user, and must reflect edits immediately.
         return [
-            EventResponseSchema(**event.__dict__, organizer_email=email)
+            EventResponseSchema(**event.__dict__, organizer_email=email,
+                                image_url=event.image_url)
             for event, email in EventRepository.get_events_by_organizer(
                 db, organizer_id)
         ]
@@ -53,7 +54,8 @@ class EventService:
         def load() -> list[dict]:
             return [
                 EventResponseSchema(
-                    **event.__dict__, organizer_email=email
+                    **event.__dict__, organizer_email=email,
+                    image_url=event.image_url,
                 ).model_dump(mode="json")
                 for event, email in EventRepository.get_events(
                     db, limit, offset, search)

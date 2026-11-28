@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import { Alert, Empty, Spinner } from "../components/ui";
-import { eventDate, eventGradient } from "../format";
+import { Alert, Empty, EventImage, Spinner } from "../components/ui";
+import { eventDate } from "../format";
 import type { EventItem } from "../types";
 
 const PAGE = 24;
@@ -61,7 +61,8 @@ export default function Events() {
       <div className="grid">
         {events.map((e) => (
           <Link key={e.id} to={`/events/${e.id}`} className="event-card card">
-            <div className="event-cover" style={{ background: eventGradient(e.id) }}>
+            <div className="event-cover">
+              <EventImage src={e.image_url} alt={e.name} />
               {e.high_demand && <span className="badge badge-hot">High demand</span>}
             </div>
             <div className="event-body">

@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
-import { Alert, Empty, Spinner } from "../components/ui";
-import { eventDate, eventGradient } from "../format";
+import { Alert, Empty, EventImage, Spinner } from "../components/ui";
+import { eventDate } from "../format";
 import { useLoad } from "../hooks";
 
 const blank = { name: "", description: "", venue: "", location: "", start_time: "", end_time: "", total_tickets: 100, high_demand: false };
@@ -62,7 +62,7 @@ export default function Organizer() {
       <div className="org-list">
         {events.data?.map((e) => (
           <Link key={e.id} to={`/organizer/events/${e.id}`} className="org-row card">
-            <span className="org-swatch" style={{ background: eventGradient(e.id) }} />
+            <EventImage src={e.image_url} alt="" className="org-thumb" />
             <div>
               <strong>{e.name}</strong>
               <p className="muted small">{eventDate(e.start_time)} · {e.venue}</p>

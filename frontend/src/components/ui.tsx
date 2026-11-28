@@ -35,3 +35,19 @@ export function Countdown({ until, onExpire }: { until: string; onExpire?: () =>
   const s = Math.floor(left / 1000);
   return <span className={`countdown${s < 120 ? " urgent" : ""}`}>{Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}</span>;
 }
+
+const TicketIcon = () => (
+  <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+    <path d="M3 8.5V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v2.5a2.5 2.5 0 0 0 0 5V16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-2.5a2.5 2.5 0 0 0 0-5Z" />
+    <path d="M14 5v12" strokeDasharray="2 2" />
+  </svg>
+);
+
+/** The event's photo, or a neutral placeholder when it has none. */
+export function EventImage({ src, alt, className = "" }: { src?: string | null; alt: string; className?: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) {
+    return <div className={`event-img placeholder ${className}`} role="img" aria-label={alt}><TicketIcon /></div>;
+  }
+  return <img className={`event-img ${className}`} src={src} alt={alt} loading="lazy" decoding="async" onError={() => setFailed(true)} />;
+}

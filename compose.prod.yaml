@@ -36,6 +36,9 @@ services:
     environment:
       # Workers share metrics through files here; cleared at each start.
       PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus
+    volumes:
+      # Event photos when AWS_S3_BUCKET is empty (with S3 this stays unused).
+      - media_data:/usr/src/app/media
     healthcheck:
       # Liveness only: a Redis blip shouldn't get the API restarted.
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live', timeout=3)"]
@@ -55,3 +58,4 @@ services:
 volumes:
   caddy_data:
   caddy_config:
+  media_data:

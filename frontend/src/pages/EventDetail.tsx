@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, newIdempotencyKey } from "../api";
 import { useAuth } from "../auth";
-import { Alert, Spinner } from "../components/ui";
-import { eventDate, eventGradient, money } from "../format";
+import { Alert, EventImage, Spinner } from "../components/ui";
+import { eventDate, money } from "../format";
 import { useLoad } from "../hooks";
 import type { QueueStatus } from "../types";
 
@@ -66,8 +66,9 @@ export default function EventDetail() {
 
   return (
     <div className="detail">
-      <div className="detail-cover" style={{ background: eventGradient(e.id) }}>
-        <div>
+      <div className={`detail-cover${e.image_url ? " has-image" : ""}`}>
+        {e.image_url && <EventImage src={e.image_url} alt="" className="detail-bg" />}
+        <div className="detail-cover-text">
           {e.high_demand && <span className="badge badge-hot">High demand</span>}
           <h1>{e.name}</h1>
           <p>{eventDate(e.start_time)} · {e.venue}, {e.location}</p>
