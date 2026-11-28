@@ -65,7 +65,7 @@ export default function Organizer() {
           <Link key={e.id} to={`/organizer/events/${e.id}`} className="org-row card">
             <EventImage src={eventPhoto(e)} alt="" className="org-thumb" />
             <div>
-              <strong>{e.name}</strong>
+              <strong>{e.name}</strong>{e.canceled_at && <span className="badge badge-canceled inline-badge">Cancelled</span>}
               <p className="muted small">{eventDate(e.start_time)} · {e.venue}</p>
             </div>
             <span className="muted">Manage →</span>

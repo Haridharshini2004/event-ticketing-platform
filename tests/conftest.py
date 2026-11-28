@@ -45,7 +45,9 @@ LOOKUPS = [
     ("reservation_status", "reservation_status_completed"),
     ("ticket_status", "ticket_status_active"),
     ("ticket_status", "ticket_status_sold"),
+    ("reservation_status", "reservation_status_refunded"),
     ("transaction_payment_status_type", "transaction_payment_status_completed"),
+    ("transaction_payment_status_type", "transaction_payment_status_refunded"),
 ]
 
 

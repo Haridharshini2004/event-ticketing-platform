@@ -32,6 +32,8 @@ class UpdateEventSchema(BaseModel):
 class EventResponseSchema(EventSchema, BaseResponseSchema):
     organizer_email: str
     image_url: str | None = None
+    canceled_at: datetime | None = None
+    cancel_reason: str | None = None
 
     model_config: ConfigDict = {
         "from_attributes": True
@@ -60,3 +62,7 @@ class EventUpdateSchema(UpdateEventSchema):
     location: str | None = Field(default=None, min_length=1, max_length=100)
     venue: str | None = Field(default=None, min_length=1, max_length=100)
     total_tickets: int | None = Field(default=None, gt=0, le=1_000_000)
+
+
+class CancelEventSchema(BaseModel):
+    reason: str | None = Field(default=None, max_length=300)

@@ -4,10 +4,18 @@ from fastapi.routing import APIRouter
 from src.account.dependencies import CurrentUser
 from src.core import rate_limit
 from src.core.db import DbSession
+from src.core.logger import logger
 from src.core.pagination import Paging
 from src.core.exceptions import NotFoundException
 from src.core.idempotency import IdempotencyService
-from src.event.schemas.event import EventCreateSchema, EventResponseSchema, EventUpdateSchema
+from src.event.schemas.event import (
+    CancelEventSchema,
+    EventCreateSchema,
+    EventResponseSchema,
+    EventUpdateSchema,
+)
+from src.event.services.cancellation import CancellationService
+from src.event.tasks import refund_canceled_event
 from src.event.schemas.reservation import (
      CheckInRequestSchema,
      CheckInResponseSchema,
@@ -186,6 +194,21 @@ def upload_event_image(
 @router.get("/{event_id}/image")
 def get_event_image(db: DbSession, event_id: UUID) -> dict[str, str]:
     return {"image_url": EventImageService.get_url(db, event_id)}
+
+
+@router.post("/{event_id}/cancel", status_code=202)
+def cancel_event(
+    db: DbSession, event_id: UUID, payload: CancelEventSchema, current_user: CurrentUser,
+) -> dict[str, str]:
+    """Organizer only. Stops sales now; every booking is refunded in the
+    background (202), and buyers' "My tickets" show the refund."""
+    event = EventService.get_owned_event(db, event_id, current_user.id)
+    CancellationService.cancel_event(db, event, payload.reason)
+    try:
+        refund_canceled_event.delay(str(event_id))
+    except Exception:  # broker down: the beat sweep finishes it within minutes
+        logger.exception("Could not enqueue refunds for cancelled event %s", event_id)
+    return {"detail": "Event cancelled. All bookings are being refunded."}
 
 
 @router.post("/{event_id}/checkin")

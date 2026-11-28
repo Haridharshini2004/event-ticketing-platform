@@ -23,6 +23,8 @@ export interface EventItem {
   high_demand: boolean;
   organizer_email: string;
   image_url?: string | null;
+  canceled_at?: string | null;
+  cancel_reason?: string | null;
 }
 
 export interface TicketType {
@@ -52,6 +54,9 @@ export interface MyReservation {
   expires_at: string;
   checked_in_at: string | null;
   created_at: string;
+  event_canceled: boolean;
+  can_cancel: boolean;
+  refundable_until: string | null;
 }
 
 export interface CheckoutSummary {

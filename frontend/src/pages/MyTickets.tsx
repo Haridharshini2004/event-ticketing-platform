@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import { Alert, Countdown, Empty, Spinner, StatusBadge } from "../components/ui";
+import { Alert, ConfirmDialog, Countdown, Empty, Spinner, StatusBadge } from "../components/ui";
+import type { MyReservation } from "../types";
 import { eventDate, money, utc } from "../format";
 import { useFlash, useLoad } from "../hooks";
 
@@ -31,15 +32,37 @@ function QrModal({ reservationId, onClose }: { reservationId: string; onClose: (
 }
 
 export default function MyTickets() {
-  const { data, error, loading } = useLoad(api.myReservations);
+  const { data, error, loading, reload } = useLoad(api.myReservations);
   const justPaid = useFlash<string>("paid");
   const [qrFor, setQrFor] = useState<string | null>(null);
   const closeQr = useCallback(() => setQrFor(null), []);
+  const [cancelling, setCancelling] = useState<MyReservation | null>(null);
+  const closeCancel = useCallback(() => setCancelling(null), []);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+
+  async function confirmCancel() {
+    if (!cancelling) return;
+    setBusy(true);
+    try {
+      const outcome = await api.cancelBooking(cancelling.id);
+      setResult({ kind: "success", text: outcome.status === "refunded"
+        ? `Booking cancelled. ${money(outcome.refunded_amount)} is on its way back to you.`
+        : "Hold released. The seats are back on sale." });
+      reload();
+    } catch (err) {
+      setResult({ kind: "error", text: (err as Error).message });
+    } finally {
+      setBusy(false);
+      setCancelling(null);
+    }
+  }
 
   return (
     <>
       <h1>My tickets</h1>
       {justPaid && <Alert kind="success">Payment successful! Your tickets are ready.</Alert>}
+      {result && <Alert kind={result.kind}>{result.text}</Alert>}
       {loading && <Spinner />}
       <Alert>{error}</Alert>
       {data?.length === 0 && <Empty title="No tickets yet"><Link to="/" className="btn btn-primary">Browse events</Link></Empty>}
@@ -49,11 +72,15 @@ export default function MyTickets() {
           return (
             <article key={r.id} className={`ticket card${r.id === justPaid ? " highlight" : ""}`}>
               <div className="ticket-main">
-                <StatusBadge status={holdActive || r.status !== "confirmed" ? r.status : "canceled"} />
+                <StatusBadge status={holdActive || r.status !== "confirmed" ? r.status : "expired"} />
                 <h3><Link to={`/events/${r.event_id}`}>{r.event_name}</Link></h3>
                 <p className="muted">{eventDate(r.event_start_time)} · {r.venue}, {r.location}</p>
                 <p>{r.ticket_quantity} × {r.ticket_type_name} · <strong>{money(r.total_price)}</strong></p>
                 {r.checked_in_at && <p className="small success">Checked in {utc(r.checked_in_at).toLocaleString("en-IN")}</p>}
+                {r.event_canceled && <p className="small warn">The organizer cancelled this event{r.status === "refunded" ? "; you've been refunded in full." : "."}</p>}
+                {r.status === "completed" && r.can_cancel && r.refundable_until && (
+                  <p className="small muted">Free cancellation until {eventDate(r.refundable_until)}</p>
+                )}
               </div>
               <div className="ticket-actions">
                 {r.status === "completed" && <button className="btn btn-primary" onClick={() => setQrFor(r.id)}>Show QR</button>}
@@ -63,12 +90,24 @@ export default function MyTickets() {
                     <Link className="btn btn-primary" to={`/checkout/${r.id}`}>Pay now</Link>
                   </>
                 )}
+                {r.can_cancel && <button className="btn btn-ghost btn-sm" onClick={() => setCancelling(r)}>Cancel booking</button>}
               </div>
             </article>
           );
         })}
       </div>
       {qrFor && <QrModal reservationId={qrFor} onClose={closeQr} />}
+      {cancelling && (
+        <ConfirmDialog
+          title={cancelling.status === "completed" ? "Cancel and get a refund?" : "Release these seats?"}
+          confirmLabel={cancelling.status === "completed" ? `Cancel and refund ${money(cancelling.total_price)}` : "Release seats"}
+          danger busy={busy} onConfirm={confirmCancel} onCancel={closeCancel}>
+          <p><strong>{cancelling.event_name}</strong>: {cancelling.ticket_quantity} × {cancelling.ticket_type_name}</p>
+          {cancelling.status === "completed"
+            ? <p className="muted">You'll get a full refund of {money(cancelling.total_price)} to your original payment method. Your tickets stop working immediately. This can't be undone.</p>
+            : <p className="muted">You haven't paid yet, so nothing is charged. The seats go back on sale.</p>}
+        </ConfirmDialog>
+      )}
     </>
   );
 }

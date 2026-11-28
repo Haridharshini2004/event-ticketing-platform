@@ -75,7 +75,8 @@ class WebhookService:
             .limit(100)))
 
     @staticmethod
-    def record_booking(db: DbSession, transaction: Transaction) -> list[uuid.UUID]:
+    def record_booking(db: DbSession, transaction: Transaction,
+                       event_type: str = "booking.completed") -> list[uuid.UUID]:
         """Call inside the purchase transaction; returns delivery ids to
         enqueue once it has committed."""
         reservation = transaction.reservation
@@ -88,7 +89,7 @@ class WebhookService:
         deliveries = [
             WebhookDelivery(
                 webhook_id=webhook.id,
-                event_type="booking.completed",
+                event_type=event_type,
                 payload={
                     "transaction_id": str(transaction.id),
                     "reservation_id": str(reservation.id),

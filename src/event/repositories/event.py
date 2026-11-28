@@ -30,7 +30,7 @@ class EventRepository:
             .join(User, Event.organizer_id == User.id)
         )
         if upcoming_only:
-            query = query.filter(Event.end_time >= func.now())
+            query = query.filter(Event.end_time >= func.now(), Event.canceled_at.is_(None))
         if search:
             # Escape LIKE wildcards so "%" in a search is a literal "%".
             pattern = "%" + search.replace("\\", "\\\\").replace(

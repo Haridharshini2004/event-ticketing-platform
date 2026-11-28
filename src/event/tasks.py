@@ -1,3 +1,4 @@
+import uuid
 from celery import shared_task
 from sqlalchemy import select
 
@@ -36,6 +37,34 @@ def release_expired_reservations() -> None:
         released = ReservationService.release_expired_reservations(db)
     if released:
         logger.info(f"Released {released} expired reservation(s).")
+
+
+@shared_task(name="event.refund_canceled_event")
+def refund_canceled_event(event_id: str) -> None:
+    from src.event.services.cancellation import CancellationService
+    with SessionLocal() as db:
+        handled = CancellationService.refund_canceled_event(db, uuid.UUID(event_id))
+    logger.info(f"Cancelled event {event_id}: closed {handled} booking(s).")
+
+
+@shared_task(name="event.finish_event_cancellations")
+def finish_event_cancellations() -> None:
+    """Safety net: picks up cancelled events whose refund task was lost or
+    crashed part-way. Refunding is idempotent per booking."""
+    from sqlalchemy import select
+    from src.event.models.event import Event
+    from src.event.models.reservation import Reservation
+    from src.core.models import DataLookup
+    with SessionLocal() as db:
+        open_statuses = select(DataLookup.id).where(DataLookup.value.in_(
+            ["reservation_status_confirmed", "reservation_status_completed"]))
+        event_ids = db.scalars(
+            select(Event.id).where(Event.canceled_at.isnot(None))
+            .where(select(Reservation.id).where(
+                Reservation.event_id == Event.id,
+                Reservation.status_id.in_(open_statuses)).exists())).all()
+    for event_id in event_ids:
+        refund_canceled_event.delay(str(event_id))
 
 
 @shared_task(name="event.admit_from_waiting_queues")

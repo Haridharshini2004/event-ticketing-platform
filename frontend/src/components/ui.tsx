@@ -15,7 +15,7 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 }
 
 export function StatusBadge({ status }: { status: string }) {
-  const label: Record<string, string> = { completed: "Paid", confirmed: "Awaiting payment", canceled: "Expired" };
+  const label: Record<string, string> = { completed: "Paid", confirmed: "Awaiting payment", canceled: "Cancelled", refunded: "Refunded", expired: "Expired" };
   return <span className={`badge badge-${status}`}>{label[status] ?? status}</span>;
 }
 
@@ -50,4 +50,30 @@ export function EventImage({ src, alt, className = "" }: { src?: string | null; 
     return <div className={`event-img placeholder ${className}`} role="img" aria-label={alt}><TicketIcon /></div>;
   }
   return <img className={`event-img ${className}`} src={src} alt={alt} loading="lazy" decoding="async" onError={() => setFailed(true)} />;
+}
+
+/** A small confirm dialog; resolves the choice through onConfirm/onCancel. */
+export function ConfirmDialog({ title, children, confirmLabel, danger, busy, onConfirm, onCancel }: {
+  title: string; children: ReactNode; confirmLabel: string; danger?: boolean; busy?: boolean;
+  onConfirm: () => void; onCancel: () => void;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onCancel]);
+  return (
+    <div className="modal-backdrop" onClick={onCancel}>
+      <div className="modal card dialog" role="alertdialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <h2>{title}</h2>
+        <div className="dialog-body">{children}</div>
+        <div className="dialog-actions">
+          <button className="btn btn-ghost" onClick={onCancel} disabled={busy}>Keep it</button>
+          <button className={`btn ${danger ? "btn-danger" : "btn-primary"}`} onClick={onConfirm} disabled={busy} autoFocus>
+            {busy ? "Working…" : confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }

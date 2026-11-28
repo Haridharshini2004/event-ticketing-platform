@@ -90,6 +90,8 @@ class ReservationService:
         serialized_data["status"] = reservation_confirmed_status
 
         event: Event = db.get(Event, event_id)
+        if event.canceled_at:
+            raise BadRequestException("This event has been cancelled.")
         admission = (
             WaitingQueueService.consume_admission(event_id, current_user.id)
             if event.high_demand else nullcontext()
@@ -415,6 +417,8 @@ class ReservationService:
         if (reservation.status.value != ReservationStatuses.CONFIRMED.value
                 or reservation.is_expired):
             raise BadRequestException("This reservation has expired.")
+        if reservation.event.canceled_at:
+            raise BadRequestException("This event has been cancelled.")
         return reservation
 
     @staticmethod

@@ -76,6 +76,10 @@ class Settings(BaseSettings):
     # refresh token in an httpOnly cookie.
     REFRESH_TOKEN_DAYS: int = 14
     PASSWORD_RESET_MINUTES: int = 30
+
+    # Buyers can cancel a paid booking for a full refund until this many
+    # hours before the event starts. Organizer cancellations always refund.
+    CANCELLATION_CUTOFF_HOURS: int = 24
     # Used to build links in emails (password reset).
     FRONTEND_URL: str = "http://localhost:5173"
 

@@ -116,6 +116,11 @@ class LedgerService:
             )
 
             for transaction in transactions:
+                # Re-read under the account locks: a refund that committed
+                # after the list was fetched must not be paid out.
+                db.refresh(transaction)
+                if transaction.payment_status_id != completed_status.id:
+                    continue
                 if LedgerEntryRepository.exists_for_transaction_and_account(
                     db, transaction.id, organizer_account.id
                 ):

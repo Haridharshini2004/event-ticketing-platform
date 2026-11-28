@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
-import { Alert, EventImage, Spinner } from "../components/ui";
+import { Alert, ConfirmDialog, EventImage, Spinner } from "../components/ui";
 import { eventDate, money, percent } from "../format";
 import { eventPhoto } from "../eventPhotos";
 import { useFlash, useLoad } from "../hooks";
@@ -39,6 +39,26 @@ export default function OrganizerEvent() {
   const [photo, setPhoto] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const closeConfirm = useCallback(() => setConfirmCancel(false), []);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+
+  async function cancelEvent() {
+    setCancelBusy(true);
+    setCancelError(null);
+    try {
+      await api.cancelEvent(id, cancelReason.trim());
+      setConfirmCancel(false);
+      event.reload();
+      bookings.reload();
+    } catch (err) {
+      setCancelError((err as Error).message);
+    } finally {
+      setCancelBusy(false);
+    }
+  }
 
   async function uploadPhoto(file: File) {
     if (file.size > 5 * 1024 * 1024) { setPhotoError("Image must be 5 MB or smaller."); return; }
@@ -178,6 +198,10 @@ export default function OrganizerEvent() {
         <Alert>{ttError}</Alert>
       </section>
 
+      {event.data.canceled_at ? (
+        <Alert kind="error">You cancelled this event{event.data.cancel_reason ? ` (${event.data.cancel_reason})` : ""}. Every booking is refunded automatically.</Alert>
+      ) : null}
+
       <section className="card">
         <h2>Bookings</h2>
         {bookings.data?.length === 0 ? <p className="muted">No bookings yet.</p> : (
@@ -192,6 +216,25 @@ export default function OrganizerEvent() {
         )}
         <Alert>{bookings.error}</Alert>
       </section>
+
+      {!event.data.canceled_at && (
+        <section className="card danger-zone">
+          <h2>Cancel event</h2>
+          <p className="muted small">Stops sales immediately and refunds every buyer in full. This can't be undone.</p>
+          <button className="btn btn-danger" onClick={() => setConfirmCancel(true)}>Cancel this event</button>
+        </section>
+      )}
+      {confirmCancel && (
+        <ConfirmDialog title="Cancel this event?" confirmLabel="Cancel event and refund everyone" danger busy={cancelBusy}
+          onCancel={closeConfirm} onConfirm={cancelEvent}>
+          <p className="muted">Ticket sales stop now, and every buyer gets a full refund automatically.</p>
+          <div className="field">
+            <label htmlFor="reason">Reason shown to buyers (optional)</label>
+            <input id="reason" maxLength={300} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="e.g. The artist is unwell" />
+          </div>
+          <Alert>{cancelError}</Alert>
+        </ConfirmDialog>
+      )}
     </>
   );
 }

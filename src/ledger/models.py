@@ -1,6 +1,7 @@
 import uuid
 from decimal import Decimal
 from sqlalchemy import (
+    Index,
     CheckConstraint,
     ForeignKey,
     Numeric,
@@ -55,6 +56,8 @@ class LedgerEntry(AbstractBaseModel):
         CheckConstraint(
             "direction IN ('debit', 'credit')", name="ck_ledger_entry_direction"
         ),
+        Index("ix_ledger_entries_account_id", "account_id"),
+        Index("ix_ledger_entries_transaction_id", "transaction_id"),
     )
 
     account_id: Mapped[uuid.UUID] = mapped_column(

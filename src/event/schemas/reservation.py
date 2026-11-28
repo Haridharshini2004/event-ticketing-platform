@@ -63,6 +63,21 @@ class TransactionResponseSchema(BaseModel, BaseResponseSchema):
     }
 
 
+def _cancel_info(r) -> dict:
+    """Server-side answer to "can I cancel this?", so the UI never guesses."""
+    from datetime import timedelta, timezone
+    from src.core.config import settings
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    status = r.status.value.removeprefix("reservation_status_")
+    deadline = r.event.start_time - timedelta(hours=settings.CANCELLATION_CUTOFF_HOURS)
+    if status == "confirmed":
+        return {"can_cancel": r.expires_at > now}
+    if status == "completed" and not r.checked_in_at:
+        return {"can_cancel": r.event.canceled_at is not None or now < deadline,
+                "refundable_until": deadline}
+    return {}
+
+
 class MyReservationSchema(BaseModel):
     """One row of the buyer's "my tickets" page."""
     id: uuid.UUID
@@ -75,10 +90,13 @@ class MyReservationSchema(BaseModel):
     ticket_quantity: int
     unit_price: Decimal
     total_price: Decimal
-    status: str = Field(description="confirmed, completed or canceled")
+    status: str = Field(description="confirmed, completed, canceled or refunded")
     expires_at: datetime
     checked_in_at: datetime | None
     created_at: datetime
+    event_canceled: bool = False
+    can_cancel: bool = False
+    refundable_until: datetime | None = None
 
     @classmethod
     def from_reservation(cls, r) -> "MyReservationSchema":
@@ -91,6 +109,8 @@ class MyReservationSchema(BaseModel):
             status=r.status.value.removeprefix("reservation_status_"),
             expires_at=r.expires_at, checked_in_at=r.checked_in_at,
             created_at=r.created_at,
+            event_canceled=r.event.canceled_at is not None,
+            **_cancel_info(r),
         )
 
 
@@ -104,3 +124,8 @@ class CheckInResponseSchema(BaseModel):
     ticket_type_name: str
     ticket_quantity: int
     checked_in_at: datetime
+
+
+class CancelBookingResponseSchema(BaseModel):
+    status: str
+    refunded_amount: Decimal

@@ -3,6 +3,7 @@ from decimal import Decimal
 import uuid
 from sqlalchemy.orm import mapped_column, Mapped, relationship
 from sqlalchemy import (
+    Index,
     Boolean,
     false,
     DateTime,
@@ -21,6 +22,12 @@ from src.core.models import AbstractBaseModel, DataLookup
 
 class Event(AbstractBaseModel):
     __tablename__: str = "events"
+    # Indexes are built CONCURRENTLY by migration d8e2f4a6b1c3; declared
+    # here so autogenerate keeps them.
+    __table_args__ = (
+        Index("ix_events_organizer_id", "organizer_id"),
+        Index("ix_events_start_time_id", "start_time", "id"),
+    )
 
     name: Mapped[str] = mapped_column(String(100), nullable=False)
 
@@ -57,6 +64,10 @@ class Event(AbstractBaseModel):
 
     image_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
+    # Set when the organizer cancels; every paid booking is then refunded.
+    canceled_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
+    cancel_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
     @property
     def image_url(self) -> str | None:
         from src.event.media import image_url
@@ -68,6 +79,7 @@ class Event(AbstractBaseModel):
 
 class TicketType(AbstractBaseModel):
     __tablename__: str = "ticket_types"
+    __table_args__ = (Index("ix_ticket_types_event_id", "event_id"),)
 
     name: Mapped[str] = mapped_column(String(50), nullable=False)
 
@@ -130,7 +142,11 @@ class Seat(AbstractBaseModel):
 class Ticket(AbstractBaseModel):
     __tablename__: str = "tickets"
 
-    __table_args__ = (UniqueConstraint("seat_id"),)
+    __table_args__ = (
+        UniqueConstraint("seat_id"),
+        Index("ix_tickets_reservation_id", "reservation_id"),
+        Index("ix_tickets_ticket_type_id", "ticket_type_id"),
+    )
 
     status_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(), ForeignKey("data_lookups.id"), nullable=False

@@ -148,6 +148,27 @@ await org.getByRole("button", { name: "Settle payout" }).click();
 await org.getByText(/Settled 1 payments/).waitFor();
 check(true, "payout settled");
 
+// --- cancellation: buyer books another ticket, pays, cancels for a refund
+await buyer.goto(`${BASE}/events/${eventId}`);
+await buyer.getByText("General").first().click();
+await buyer.getByRole("button", { name: "Reserve tickets" }).click();
+await buyer.getByRole("button", { name: /^Pay / }).click();
+await buyer.waitForURL(/\/tickets$/);
+// Only the unused booking offers cancellation (the VIP one was scanned in).
+await buyer.getByRole("button", { name: "Cancel booking" }).click();
+await buyer.getByRole("button", { name: /Cancel and refund ₹799/ }).click();
+await buyer.getByText("is on its way back to you").waitFor();
+check(await buyer.locator(".badge", { hasText: "Refunded" }).count() === 1, "buyer cancelled a paid booking and was refunded");
+
+// --- organizer cancels the event; buyers see it
+await org.getByRole("button", { name: "Cancel this event" }).click();
+await org.getByLabel(/Reason shown to buyers/).fill("Artist unwell");
+await org.getByRole("button", { name: "Cancel event and refund everyone" }).click();
+await org.getByText(/You cancelled this event \(Artist unwell\)/).waitFor();
+await buyer.goto(`${BASE}/events/${eventId}`);
+await buyer.getByText("The organizer cancelled this event: Artist unwell").waitFor();
+check(true, "organizer cancelled the event; its page tells buyers why");
+
 // --- account page: devices listed; signing out everywhere ends this session
 await buyer.goto(`${BASE}/account`);
 await buyer.getByText("This device").waitFor();

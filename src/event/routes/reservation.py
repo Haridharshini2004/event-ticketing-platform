@@ -10,7 +10,8 @@ from src.core.pagination import Paging
 from src.core.idempotency import IdempotencyService
 
 from src.event.background_tasks import send_email
-from src.event.schemas.reservation import MyReservationSchema
+from src.event.schemas.reservation import CancelBookingResponseSchema, MyReservationSchema
+from src.event.services.cancellation import CancellationService
 from src.event.services.ticket_pass import TicketPassService
 from src.event.services.reservation import ReservationService
 from src.event.schemas.reservation import (
@@ -70,6 +71,16 @@ def calculate_total_payment(
 ):
     return ReservationService.calculate_total_payment(
         db, reservation_id, current_user.id)
+
+
+@router.post("/{reservation_id}/cancel")
+def cancel_booking(
+    db: DbSession, reservation_id: UUID, current_user: CurrentUser,
+) -> CancelBookingResponseSchema:
+    """Cancel a hold, or a paid booking for a full refund (until the cutoff
+    before the event). Safe to retry: a second call returns 409."""
+    rate_limit.hit(rate_limit.PAY, str(current_user.id))
+    return CancellationService.cancel_booking(db, reservation_id, current_user.id)
 
 
 @router.get(

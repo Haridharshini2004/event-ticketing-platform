@@ -81,6 +81,13 @@ export default function EventDetail() {
           <p className="prewrap">{e.description}</p>
           <p className="muted">Hosted by {e.organizer_email}</p>
         </section>
+        {e.canceled_at ? (
+          <aside className="card booking">
+            <h2>Event cancelled</h2>
+            <Alert kind="error">The organizer cancelled this event{e.cancel_reason ? `: ${e.cancel_reason}` : "."}</Alert>
+            <p className="muted small">Everyone who booked is refunded in full automatically.</p>
+          </aside>
+        ) : (
         <aside className="card booking">
           <h2>Tickets</h2>
           {types.loading && <Spinner />}
@@ -131,6 +138,7 @@ export default function EventDetail() {
           )}
           {highDemand && queue?.status === "admitted" && <p className="muted small center">You're in! Reserve within {Math.ceil((queue.expires_in ?? 0) / 60)} min.</p>}
         </aside>
+        )}
       </div>
     </div>
   );

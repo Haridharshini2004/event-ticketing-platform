@@ -306,3 +306,14 @@ section.card { margin-bottom: 20px; }
   .auth-art { display: none; }
   .auth-form { padding: 28px 22px; }
 }
+
+/* --- cancellation ---------------------------------------------------------- */
+.badge-refunded { background: var(--info-soft); color: var(--info); }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-danger:hover:not(:disabled) { filter: brightness(0.92); }
+.dialog { max-width: 460px; text-align: left; }
+.dialog-body p { margin: 6px 0; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+.danger-zone { border-color: var(--danger-soft); }
+.danger-zone h2 { color: var(--danger); }
+.inline-badge { margin-left: 8px; vertical-align: middle; }

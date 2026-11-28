@@ -73,3 +73,18 @@ def test_analytics_match_hand_computed_values(make_sale, client, auth):
     assert Decimal(data["daily"][-1]["cumulative_revenue"]) == Decimal("30.00")
     other = make_sale(stock=1)
     assert client.get(url, headers=auth(other.user.id)).status_code == 404
+
+
+def test_tasks_use_the_configured_app_from_request_threads():
+    """FastAPI runs sync endpoints in worker threads; Celery's current app is
+    thread-local, so without set_default() .delay() there silently used an
+    unconfigured app and failed."""
+    import threading
+    from src.event.tasks import refund_canceled_event
+    from src.webhook.tasks import deliver_webhook
+    seen = {}
+    thread = threading.Thread(target=lambda: seen.update(
+        refund=refund_canceled_event.app.main, webhook=deliver_webhook.app.main))
+    thread.start()
+    thread.join()
+    assert seen == {"refund": "event_ticketing", "webhook": "event_ticketing"}

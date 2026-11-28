@@ -66,6 +66,8 @@ jobs:
       - run: pip install -r requirements/dev.txt psycopg2-binary==2.9.10
       - name: Migrations apply cleanly to an empty database
         run: alembic upgrade head
+      - name: Models and migrations agree (no un-migrated model changes)
+        run: alembic check
       - run: pytest -q
 
   frontend:

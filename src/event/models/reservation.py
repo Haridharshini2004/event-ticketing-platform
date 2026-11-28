@@ -3,6 +3,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import mapped_column, Mapped, relationship
 from sqlalchemy import (
+    Index,
+    text,
     ForeignKey,
     Numeric,
     String,
@@ -18,6 +20,13 @@ from src.event.models.event import Event, Ticket, TicketType
 
 class Reservation(AbstractBaseModel):
     __tablename__ = "reservations"
+    # Indexes are built CONCURRENTLY by migration d8e2f4a6b1c3; declared
+    # here so autogenerate keeps them.
+    __table_args__ = (
+        Index("ix_reservations_user_created", "user_id", text("created_at DESC")),
+        Index("ix_reservations_event_id", "event_id"),
+        Index("ix_reservations_status_expires", "status_id", "expires_at"),
+    )
 
     def default_expiry(self) -> datetime:
         """a helper method for calculating a default
@@ -84,7 +93,9 @@ class Transaction(AbstractBaseModel):
     __tablename__: str = "transactions"
 
     __table_args__ = (
-        UniqueConstraint("transaction_date"),)
+        UniqueConstraint("transaction_date"),
+        Index("ix_transactions_reservation_id", "reservation_id"),
+    )
 
     amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
 
@@ -93,6 +104,9 @@ class Transaction(AbstractBaseModel):
     )
 
     payment_method: Mapped[str] = mapped_column(String(30), nullable=False)
+
+    refunded_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
+    provider_refund_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     transaction_date: Mapped[datetime] = mapped_column(
         DateTime(), default=lambda: datetime.now(timezone.utc), nullable=False

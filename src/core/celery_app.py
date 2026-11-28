@@ -10,6 +10,12 @@ celery_app = Celery(
     broker=settings.CELERY_BROKER_URL,
     backend=settings.CELERY_RESULT_BACKEND,
 )
+# Celery tracks the "current app" per thread. FastAPI runs sync endpoints in
+# a thread pool, where shared_task would otherwise resolve to an unconfigured
+# fallback app and every .delay() from a request would fail (refunds and
+# webhooks then only went out via the periodic sweeps). Make this app the
+# process-wide default.
+celery_app.set_default()
 
 celery_app.conf.update(
     task_serializer="json",
@@ -43,6 +49,10 @@ celery_app.conf.beat_schedule = {
     "release-expired-reservations": {
         "task": "event.release_expired_reservations",
         "schedule": 60.0,
+    },
+    "finish-event-cancellations": {
+        "task": "event.finish_event_cancellations",
+        "schedule": 120.0,
     },
 }
 

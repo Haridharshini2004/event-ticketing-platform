@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 from sqlalchemy import (
+    Index,
     JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, Uuid,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -10,6 +11,7 @@ from src.core.models import AbstractBaseModel
 
 class Webhook(AbstractBaseModel):
     __tablename__ = "webhooks"
+    __table_args__ = (Index("ix_webhooks_event_id", "event_id"),)
 
     organizer_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(), ForeignKey("users.id"), nullable=False, index=True)
