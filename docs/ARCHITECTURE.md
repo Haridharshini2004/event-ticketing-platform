@@ -143,7 +143,25 @@ are rejected without a database read), then the reservation row is locked
 and `checked_in_at` is set once. Two gates scanning the same pass at the
 same moment admit it once. [test_two_gates_scanning_the_same_pass_admit_it_once]
 
-### 4.4 Background work (Celery beat)
+### 4.4 Cancellations and refunds
+
+A buyer cancels a hold any time (seats return to sale) or a paid booking for a
+full refund until 24 hours before the event, unless it was already scanned
+in. An organizer can cancel the whole event: sales stop immediately, the event
+leaves the public list, and a Celery task refunds every booking one per
+transaction, so a crash part-way loses nothing and a rerun continues. A beat
+sweep finishes any run whose task was lost.
+
+The gateway refund happens inside the same database transaction that records
+it, under the reservation row lock shared with payment and check-in. So a
+booking can't be refunded twice, or refunded while it's being scanned in, and
+a failed gateway call records nothing. In the ledger, a refund before payout
+reverses clearing → customer. After a payout, it claws back from the
+organizer and the platform fee account in the original proportions. Payouts
+re-check each transaction under their lock, so a refunded sale is never paid
+out. [tests/test_cancellation.py]
+
+### 4.5 Background work (Celery beat)
 
 | Every | Task | Why |
 |---|---|---|
@@ -151,6 +169,7 @@ same moment admit it once. [test_two_gates_scanning_the_same_pass_admit_it_once]
 | 30 s | Reconcile Redis stock counters with Postgres | Corrects drift (e.g. a counter decremented just before Redis failed) |
 | 60 s | Release expired holds back to stock | Seats held by people who never paid return to sale |
 | 60 s | Sweep pending webhooks | Re-enqueues deliveries a crashed worker dropped |
+| 120 s | Finish event cancellations | Refunds bookings of cancelled events whose task was lost |
 
 ## 5. Correctness guarantees
 
@@ -264,7 +283,26 @@ than the Have I Been Pwned API; no WAF.
 | Organizer's webhook endpoint down | 6 attempts with exponential backoff (10 s, 20 s, 40 s, ...) | Their outage doesn't affect us |
 | Redis counter drifts from Postgres | Postgres `WHERE remaining >= n` rejects the oversell; reconciliation fixes the counter within 30 s | Redis is an accelerator, never the authority |
 
-## 8. Observability
+## 8. Observability and operations
+
+- **Audit trail:** an append-only `audit_events` table records sign-ins and
+  failures, sign-outs, revoked sessions, detected token theft, password
+  changes and resets, admin actions, refunds, event cancellations and payouts,
+  with actor, IP, user agent and request id. Rows commit in the same
+  transaction as the action. Admins query `/admin/audit`; users see their own
+  security activity on the Account page.
+- **Errors:** Sentry (optional), tagged with request id and release. Before
+  sending, the scrubber drops stack-frame variables (they hold raw request
+  objects with tokens), credential headers, cookies and query strings. A test
+  asserts none of them reach the event.
+- **Dashboards and alerts:** Prometheus and Grafana (`compose.monitoring.yaml`)
+  with seven alert rules, unit-tested with promtool in CI. SLOs and the
+  response to each alert are in [RUNBOOK.md](RUNBOOK.md).
+- **Delivery:** CI runs tests, migrations plus `alembic check`, ruff, the
+  browser journey, pip-audit, npm audit, Bandit, promtool, actionlint and
+  shellcheck. A green `main` builds SHA-tagged images and deploys them with
+  automatic rollback on a failed health check.
+
 
 - **Logs:** JSON, one access line per request, and a `request_id` that
   follows the request into the Celery tasks it enqueues (`X-Request-ID`).
@@ -281,7 +319,22 @@ than the Have I Been Pwned API; no WAF.
   any `redis_degraded_total`; 5xx rate > 1%; `rate_limited_total{scope="login_fail"}`
   spikes (credential stuffing).
 
-## 9. Scaling
+## 9. Database performance
+
+Postgres doesn't index foreign keys. Twelve indexes, matched to the queries the
+app runs, are built `CONCURRENTLY` so the migration doesn't block writes on a
+live database. Measured at 500k reservations and 500k tickets:
+
+| Query | Before | After |
+|---|---|---|
+| A user's bookings, newest first | 39.0 ms (full scan) | 0.056 ms |
+| Tickets of a booking (every payment and expiry) | 37.6 ms | 0.043 ms |
+| An event's bookings (organizer view) | 37.4 ms | 0.21 ms |
+
+Every list endpoint is paginated (max 200 rows) and loads related rows in
+bulk. A test asserts a 25-row page takes under 10 queries, so there's no N+1.
+
+## 10. Scaling
 
 **Measured today** (one machine, 4 workers, API, database and load generator
 together): 221-273 req/s with `db_lock` and 287-316 req/s with
@@ -308,7 +361,7 @@ and rejects sold-out requests without touching Postgres at all.
 Paging uses `limit`/`offset` with a stable sort. Past roughly 10k rows, keyset
 pagination on `(start_time, id)` would avoid deep offset scans.
 
-## 10. Trade-offs and alternatives considered
+## 11. Trade-offs and alternatives considered
 
 | Decision | Alternative | Why this way |
 |---|---|---|
@@ -322,7 +375,7 @@ pagination on `(start_time, id)` would avoid deep offset scans.
 | Fail open (cache, limiter), fail closed (idempotency) | One policy everywhere | The cost of failing differs: a slow page vs a duplicate charge |
 | Monolith with modules | Microservices | One team, one deploy; the module boundaries (`event`, `payment`, `ledger`, `webhook`) are where it would split later |
 
-## 11. Interview questions this design answers
+## 12. Interview questions this design answers
 
 **How do you stop two people buying the last ticket?** Both transactions
 need the ticket type's row lock (`FOR NO KEY UPDATE`). The second waits, then
@@ -374,3 +427,23 @@ The fix was releasing the connection before the thread hop.
 
 **Why 404 instead of 403 for other people's events?** A 403 confirms the
 resource exists. 404 reveals nothing.
+
+**A buyer cancels at the same moment their ticket is scanned at the door.**
+Both take the reservation's row lock. Whichever gets it first wins, and the
+other sees the new state: "already used" or "not paid". A test runs eight of
+these races and always gets exactly one winner.
+
+**How do you refund after the organizer was already paid?** Claw back from the
+organizer's account and the platform fee account in the original 95/5 split,
+written as paired entries so the ledger still balances.
+
+**How do you deploy without downtime, and roll back?** Images are tagged with
+the commit SHA. The deploy migrates first, starts the new version, and checks
+readiness, rolling back to the previous SHA on failure. Migrations follow
+expand/contract, so the old code still runs on the new schema.
+
+**What was your most interesting bug?** A flaky browser test turned out to be
+a real bug. If a user navigated away while a session refresh was in flight,
+the server rotated the token but the browser never received the new cookie.
+The next request presented the old token and was treated as theft. The fix is
+a short reuse interval, the same idea as Auth0's.

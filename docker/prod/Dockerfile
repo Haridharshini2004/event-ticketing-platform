@@ -5,6 +5,9 @@ ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PYTHONUNBUFFERED=1
 
 WORKDIR /usr/src/app
+# Commit the image was built from; reported to Sentry as the release.
+ARG GIT_SHA=dev
+ENV GIT_SHA=$GIT_SHA
 RUN addgroup --system app && adduser --system --group app
 
 COPY requirements/ requirements/

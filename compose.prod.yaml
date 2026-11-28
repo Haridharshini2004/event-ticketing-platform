@@ -5,7 +5,9 @@ x-app: &app
   build:
     context: .
     dockerfile: ./docker/prod/Dockerfile
-  image: event_ticketing:prod
+  # CI/CD sets API_IMAGE to a registry image tagged with the commit SHA;
+  # without it, `docker compose build` builds locally as before.
+  image: ${API_IMAGE:-event_ticketing:prod}
   env_file: .env.prod
   restart: unless-stopped
 
@@ -16,7 +18,7 @@ services:
     build:
       context: .
       dockerfile: ./docker/prod/Caddy.Dockerfile
-    image: event_ticketing_web:prod
+    image: ${WEB_IMAGE:-event_ticketing_web:prod}
     restart: unless-stopped
     env_file: .env.prod
     ports:

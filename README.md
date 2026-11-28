@@ -44,6 +44,9 @@ An event ticketing platform built to stay correct under flash-sale traffic: no o
 - Authentication done properly: access token in memory plus a rotating refresh token in an httpOnly SameSite cookie with reuse detection, password reset that doesn't reveal which emails exist, a NIST-style password policy with a live strength meter, and a "where you're signed in" page to sign out any device
 - Security hardening: Redis rate limits with per-account login lockout, revocable JWTs (log out everywhere, password change), strict input validation, production config guards, CSP and security headers, and dependency and code scanning in CI (pip-audit, npm audit, Bandit)
 - Resilience: with Redis down, pages and logins keep working, bookings fall back to Postgres row locks, and writes that can't be made safe return `503 Retry-After`, each covered by a test
+- Cancellations and refunds: buyers cancel for a full refund until 24 h before the event; organizers cancel events and every buyer is refunded in the background. Gateway refund, ledger reversal (or claw-back after payout) and seat release happen atomically under the same lock as payment and check-in
+- Production operations: audit log, Sentry (with tested credential scrubbing), Prometheus alerts with promtool unit tests, a Grafana dashboard, SLOs and a [runbook](docs/RUNBOOK.md), and CI/CD that ships SHA-tagged images with automatic rollback
+- Database performance: 12 foreign-key indexes built `CONCURRENTLY` (up to ~870× faster at 500k rows), paginated lists, N+1 queries removed
 - Observability: Prometheus metrics (HTTP by route template, tickets, payments, check-ins, rate limits, Redis fallbacks) and liveness/readiness health checks
 - AWS deployment as code: Terraform for EC2, RDS, S3, optional ElastiCache and a budget alert; Caddy for HTTPS
 - A connection-pool deadlock found by the load test and fixed (commit "Add Locust load test")

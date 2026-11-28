@@ -190,6 +190,18 @@ jobs:
       - run: pip install ruff==0.8.4
       - run: ruff check src tests scripts loadtests alembic
 
+  # The deploy pipeline is code too: lint it, and test the rollback logic.
+  delivery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint workflows (actionlint) and scripts (shellcheck)
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.4
+          docker run --rm -v "$PWD:/mnt:ro" koalaman/shellcheck:v0.10.0 scripts/deploy.sh scripts/test_deploy.sh
+      - name: Deploy script deploys, rolls back, and recovers
+        run: scripts/test_deploy.sh
+
   # Alert rules are code too: validated, and unit-tested with promtool.
   monitoring:
     runs-on: ubuntu-latest

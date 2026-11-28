@@ -123,6 +123,44 @@ docker compose exec api python -m scripts.make_superuser you@example.com
 
 To update: repeat step 3, then step 5.
 
+## 6. Continuous deployment (optional)
+
+After the first manual deploy, let GitHub ship every green `main`:
+
+1. **Settings → Secrets and variables → Actions → Secrets:**
+   `DEPLOY_HOST` (the Elastic IP or domain), `DEPLOY_USER` (`ec2-user`),
+   `DEPLOY_SSH_KEY` (a private key whose public half is in the server's
+   `~/.ssh/authorized_keys`; use a dedicated deploy key, not your own), and
+   `DEPLOY_KNOWN_HOSTS` (output of `ssh-keyscan <host>`).
+2. **Variables:** `DEPLOY_ENABLED=true`, and `COMPOSE_FILE` if you use managed
+   Redis (`compose.prod.yaml`).
+3. **Settings → Environments → production:** add yourself as a required
+   reviewer for a manual approval gate before each deploy.
+
+Every push to `main` then builds the API and web images, tags them with the
+commit SHA, pushes them to GHCR, and runs `scripts/deploy.sh` on the server:
+pull, migrate, start, health check, and **automatic rollback** to the
+previous SHA if the new version isn't ready within a minute. Rollback restores
+code, not data, so migrations must stay backward compatible (see
+[docs/RUNBOOK.md](docs/RUNBOOK.md#rollback)).
+
+## 7. Monitoring and error tracking
+
+```bash
+export COMPOSE_FILE=$COMPOSE_FILE:compose.monitoring.yaml
+echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 16)" >> .env   # compose reads .env
+docker compose up -d prometheus grafana
+```
+
+Both listen on 127.0.0.1 only. Open them through an SSH tunnel:
+`ssh -L 3001:localhost:3001 -L 9090:localhost:9090 ec2-user@$IP`, then
+http://localhost:3001 (Grafana) and http://localhost:9090/alerts.
+
+For error tracking, create a Sentry project and set `SENTRY_DSN` in
+`.env.prod`. Credentials are scrubbed before events leave the server.
+
+What each alert means and what to do: [docs/RUNBOOK.md](docs/RUNBOOK.md).
+
 ## Notes
 
 - **HTTPS:** Caddy is the only container with public ports. It serves the
