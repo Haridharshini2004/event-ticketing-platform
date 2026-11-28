@@ -52,19 +52,14 @@ export interface WebToken { access_token: string; expires_in: number; user: User
 let refreshing: Promise<WebToken | null> | null = null;
 
 async function doRefresh(): Promise<WebToken | null> {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await fetch(`${BASE}/auth/refresh`, { method: "POST", headers: { "X-Requested-With": "fetch" } })
-      .catch(() => null);
-    if (!res) return null;
-    if (res.ok) {
-      const data = (await res.json()) as WebToken;
-      accessToken = data.access_token;
-      return data;
-    }
-    const detail = ((await res.json().catch(() => ({}))) as { detail?: string }).detail ?? "";
-    // Another tab rotated the cookie a moment ago; the browser has the new
-    // one now, so a second try succeeds.
-    if (!detail.includes("retry")) break;
+  // Races between tabs and lost responses are absorbed by the server's reuse
+  // interval, so one attempt is enough.
+  const res = await fetch(`${BASE}/auth/refresh`, { method: "POST", headers: { "X-Requested-With": "fetch" } })
+    .catch(() => null);
+  if (res?.ok) {
+    const data = (await res.json()) as WebToken;
+    accessToken = data.access_token;
+    return data;
   }
   accessToken = null;
   return null;

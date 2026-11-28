@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import Request, Response
 from sqlalchemy import func, select, update
+from sqlalchemy.orm import aliased
 
 from src.account.models import User
 from src.auth.models import RefreshToken
@@ -30,16 +31,15 @@ from src.audit import service as audit
 
 COOKIE_NAME = "tf_refresh"
 COOKIE_PATH = "/api/v1/auth"  # the cookie is never sent to any other endpoint
-# Two tabs can refresh at the same instant with the same cookie; the loser
-# presents a token that was rotated a moment ago. That is not theft, so
-# within this window the loser is told to retry (the browser has the new
-# cookie by then) instead of the family being revoked.
+# Reuse interval: a token rotated moments ago can come back for innocent
+# reasons. Two tabs may refresh at the same instant, or the response
+# carrying the new cookie may be lost (the user navigated away mid-request,
+# a mobile connection dropped), leaving the browser with the old cookie.
+# Within this window the old token gets a fresh token in the same family
+# instead of an error; after it, reuse means a copy exists and the family is
+# revoked. Same trade-off as Auth0's "reuse interval": a thief would need the
+# token within seconds of its rotation, and detection still applies after.
 REUSE_GRACE_SECONDS = 10
-
-
-class RetryRefresh(AuthenticationErrorException):
-    def __init__(self) -> None:
-        super().__init__("Session was refreshed elsewhere; retry.")
 
 
 def _now() -> datetime:
@@ -105,8 +105,14 @@ class SessionService:
             raise AuthenticationErrorException("Session expired. Please sign in again.")
         if token.replaced_at:
             if (now - token.replaced_at).total_seconds() <= REUSE_GRACE_SECONDS:
-                db.rollback()
-                raise RetryRefresh()
+                user = db.get(User, token.user_id)
+                if not user or not user.is_active:
+                    db.rollback()
+                    raise AuthenticationErrorException("Session expired. Please sign in again.")
+                new_raw = SessionService.start(db, user.id, request, family_id=token.family_id)
+                db.commit()
+                AUTH_EVENTS.labels(event="refresh_within_reuse_interval").inc()
+                return user, new_raw
             SessionService._revoke_family(db, token.family_id)
             audit.record(db, "auth.refresh_token_reuse", actor_id=token.user_id,
                          target_type="session", target_id=token.family_id)
@@ -163,21 +169,28 @@ class SessionService:
 
     @staticmethod
     def list_active(db: DbSession, user_id: uuid.UUID) -> list[dict]:
-        """One entry per signed-in device: its newest live token, plus when
-        that login started."""
+        """One entry per signed-in device (session family), even if the reuse
+        interval left it more than one live token: its newest live token,
+        plus when that login started."""
         now = _now()
         started = (select(RefreshToken.family_id,
                           func.min(RefreshToken.created_at).label("signed_in_at"))
                    .where(RefreshToken.user_id == user_id)
                    .group_by(RefreshToken.family_id).subquery())
+        newest = (select(RefreshToken)
+                  .where(RefreshToken.user_id == user_id,
+                         RefreshToken.replaced_at.is_(None),
+                         RefreshToken.revoked_at.is_(None),
+                         RefreshToken.expires_at > now)
+                  # Postgres DISTINCT ON: the first row per family in this order.
+                  .distinct(RefreshToken.family_id)
+                  .order_by(RefreshToken.family_id, RefreshToken.created_at.desc())
+                  .subquery())
+        live = aliased(RefreshToken, newest)
         rows = db.execute(
-            select(RefreshToken, started.c.signed_in_at)
-            .join(started, started.c.family_id == RefreshToken.family_id)
-            .where(RefreshToken.user_id == user_id,
-                   RefreshToken.replaced_at.is_(None),
-                   RefreshToken.revoked_at.is_(None),
-                   RefreshToken.expires_at > now)
-            .order_by(RefreshToken.created_at.desc())
+            select(live, started.c.signed_in_at)
+            .join(started, started.c.family_id == live.family_id)
+            .order_by(live.created_at.desc())
         ).all()
         return [{"id": t.family_id, "user_agent": t.user_agent, "ip_address": t.ip_address,
                  "signed_in_at": signed_in_at, "last_active_at": t.created_at}

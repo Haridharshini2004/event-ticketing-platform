@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from src.auth import routes as auth_routes
 from src.auth.models import PasswordResetToken, RefreshToken
@@ -79,16 +79,25 @@ def test_refresh_rotates_and_reuse_revokes_the_whole_session(account):
     assert refresh(client).status_code == 401
 
 
-def test_concurrent_refresh_from_two_tabs_is_not_treated_as_theft(account):
+def test_recently_rotated_token_is_honoured_not_treated_as_theft(account):
+    """Two tabs refreshing at once, or a refresh response lost because the
+    user navigated away: the browser presents the token rotated moments ago.
+    Within the reuse interval that must not sign the user out."""
     client = device()
     web_login(client, account)
     old = client.cookies.get("tf_refresh")
-    assert refresh(client).status_code == 200           # tab A wins
-    tab_b = device()
-    tab_b.cookies.set("tf_refresh", old, path="/api/v1/auth")
-    late = refresh(tab_b)                               # tab B sent the old cookie
-    assert late.status_code == 401 and "retry" in late.json()["detail"]
-    assert refresh(client).status_code == 200           # session survives
+    assert refresh(client).status_code == 200           # rotated; response "lost"
+    lost = device()
+    lost.cookies.set("tf_refresh", old, path="/api/v1/auth")
+    assert refresh(lost).status_code == 200             # still signed in
+    assert refresh(lost).status_code == 200             # and keeps working
+    assert refresh(client).status_code == 200
+    token = refresh(client)
+    sessions = client.get("/api/v1/auth/sessions", headers=bearer(token)).json()
+    assert len(sessions) == 1  # still one device, however many live tokens
+    with SessionLocal() as db:  # no theft alarm was raised
+        from src.audit.models import AuditEvent
+        assert not db.scalar(select(AuditEvent).where(AuditEvent.action == "auth.refresh_token_reuse"))
 
 
 def test_refresh_requires_the_fetch_header_and_a_cookie(account):

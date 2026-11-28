@@ -24,6 +24,7 @@ const browser = await chromium.launch();
 async function newPage(viewport = { width: 1280, height: 860 }) {
   const ctx = await browser.newContext({ viewport });
   const page = await ctx.newPage();
+  pages.push(page);
   page.on("console", (m) => m.type() === "error" && errors.push(`console: ${m.text()}`));
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   return page;
@@ -46,6 +47,8 @@ async function signup(page, role, username) {
   await page.getByRole("button", { name: "Log out" }).waitFor();
 }
 
+const pages = [];
+try {
 // --- organizer creates an event and a ticket type
 const org = await newPage();
 await org.goto(BASE);
@@ -195,6 +198,15 @@ await anon.getByRole("alert").waitFor();
 await shot(anon, "login-error");
 check((await anon.getByRole("alert").innerText()) === "Incorrect email or password.", "bad login shows a clear message");
 
+} catch (error) {
+  // On failure, capture every open page so CI artifacts show what happened.
+  const dir = SHOTS ?? ".";
+  for (const [i, pg] of pages.entries()) {
+    await pg.screenshot({ path: `${dir}/FAILED-page${i}.png`, fullPage: true }).catch(() => {});
+    console.log(`FAILED page${i}: ${pg.url()}`);
+  }
+  throw error;
+}
 await browser.close();
 const unexpected = errors.filter((e) => !/401|409|Unauthorized/.test(e));  // 409 = deliberate double scan
 console.log(unexpected.length ? `BROWSER ERRORS:\n${unexpected.join("\n")}` : "no browser console errors");
