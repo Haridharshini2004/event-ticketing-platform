@@ -35,13 +35,14 @@ class AuthService:
         if not user or not AuthService.verify_password(
             password,
             user.password
-        ):
+        ) or not user.is_active:
             return False
         return UserResponseSchema.model_validate(user)
 
     @staticmethod
     def create_access_token(
-        user_id: uuid.UUID, expires_delta: timedelta | None = None
+        user_id: uuid.UUID, expires_delta: timedelta | None = None,
+        token_version: int = 0,
     ) -> str:
         if expires_delta:
             expire: datetime = datetime.now(timezone.utc) + expires_delta
@@ -50,6 +51,8 @@ class AuthService:
 
         to_encode: dict[str, Any] = {
             "user_id": str(user_id),
+            "ver": token_version,
+            "iat": datetime.now(timezone.utc),
             "exp": expire,
         }
 

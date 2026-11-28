@@ -31,7 +31,7 @@ from src.event.schemas.ticket import TicketTypeSchema
 from src.event.services.reservation import ReservationService
 from src.event.services.ticket_type import TicketTypeService
 
-PASSWORD = "demo12345"
+PASSWORD = "demo12345"  # nosec B105 - published demo login, demo data only
 ORGANIZER = ("organizer", "organizer@demo.com", "ORG")
 ATTENDEES = [("priya", "priya@demo.com"), ("arjun", "arjun@demo.com"),
              ("meera", "meera@demo.com"), ("karthik", "karthik@demo.com")]

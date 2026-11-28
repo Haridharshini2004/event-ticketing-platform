@@ -1,14 +1,36 @@
 from typing import Any
 from uuid import UUID
 from src.core import cache
-from src.core.db import DbSession
+from sqlalchemy import func, select
+
+from src.core.db import DbSession, atomic_transaction
 from src.event.cache_keys import event_namespace
-from src.core.exceptions import NotFoundException
+from src.core.exceptions import BadRequestException, NotFoundException
 from src.event.repositories.event import TicketTypeRepository
 from src.event.schemas.ticket import TicketTypeSchema, TicketTypeResponseSchema
 from src.event.services.stock import StockService
 
-from src.event.models.event import TicketType
+from src.event.models.event import Event, TicketType
+
+
+def _lock_event(db: DbSession, event_id: UUID) -> Event:
+    """Serializes capacity changes for one event. FOR NO KEY UPDATE doesn't
+    block the key-share locks that concurrent reservation inserts take."""
+    event = db.scalar(
+        select(Event).where(Event.id == event_id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True))
+    if not event:
+        raise NotFoundException("Event not found.")
+    return event
+
+
+def _allocated(db: DbSession, event_id: UUID, excluding: UUID | None = None) -> int:
+    query = select(func.coalesce(func.sum(TicketType.total_tickets), 0)).where(
+        TicketType.event_id == event_id)
+    if excluding:
+        query = query.where(TicketType.id != excluding)
+    return db.scalar(query)
 
 
 class TicketTypeService:
@@ -21,17 +43,23 @@ class TicketTypeService:
 
         serialized_data: dict[str, Any] = validated_data.model_dump(
             exclude_unset=True)
-
-        remaining_tickets: int | None = serialized_data.get("total_tickets")
-
-        serialized_data["remaining_tickets"] = remaining_tickets
+        serialized_data["remaining_tickets"] = serialized_data["total_tickets"]
         serialized_data["event_id"] = event_id
 
-        instance: TicketType = TicketTypeRepository.create(db, serialized_data)
+        with atomic_transaction(db):
+            event = _lock_event(db, event_id)
+            free = event.total_tickets - _allocated(db, event_id)
+            if serialized_data["total_tickets"] > free:
+                raise BadRequestException(
+                    f"Only {free} of the event's {event.total_tickets} seats "
+                    "are unallocated.")
+            instance = TicketType(**serialized_data)
+            db.add(instance)
+        db.refresh(instance)
 
         # Keep the Redis mirror in sync regardless of the active
         # STOCK_STRATEGY, so flipping the toggle later needs no backfill.
-        StockService.seed(instance.id, instance.remaining_tickets)
+        StockService.sync_after_commit(instance.id, instance.remaining_tickets)
         cache.invalidate(event_namespace(event_id))
 
         return TicketTypeResponseSchema.model_validate(instance)
@@ -79,19 +107,35 @@ class TicketTypeService:
     ) -> TicketTypeResponseSchema:
         serialized_data: dict[str, Any] = payload.model_dump(exclude_unset=True)
 
-        ticket_type_obj: TicketType | None = TicketTypeRepository.get_ticket_type(
-            db,
-            event_id,
-            ticket_type_id
-        )
+        with atomic_transaction(db):
+            event = _lock_event(db, event_id)
+            # Same lock the booking path takes, so no sale lands mid-edit.
+            ticket_type = TicketTypeRepository.get_ticket_type(
+                db, event_id, ticket_type_id, locking_needed=True)
+            if not ticket_type:
+                raise NotFoundException("Ticket Type with a given id not found.")
 
-        if not ticket_type_obj:
-            raise NotFoundException("Ticket Type with a given id not found.")
+            new_total = serialized_data.get("total_tickets")
+            if new_total is not None and new_total != ticket_type.total_tickets:
+                sold = ticket_type.total_tickets - ticket_type.remaining_tickets
+                if new_total < sold:
+                    raise BadRequestException(
+                        f"{sold} tickets are already sold or held; the total "
+                        "can't go below that.")
+                free = event.total_tickets - _allocated(db, event_id, excluding=ticket_type_id)
+                if new_total > free:
+                    raise BadRequestException(
+                        f"Only {free} of the event's {event.total_tickets} "
+                        "seats are unallocated.")
+                # Remaining moves with the total; sold tickets stay sold.
+                ticket_type.remaining_tickets = new_total - sold
+            for key, value in serialized_data.items():
+                setattr(ticket_type, key, value)
+        db.refresh(ticket_type)
 
-        result: TicketType = TicketTypeRepository.update_ticket_type(db, serialized_data, ticket_type_obj )
-
-        if "remaining_tickets" in serialized_data or "total_tickets" in serialized_data:
-            StockService.seed(result.id, result.remaining_tickets)
+        if new_total is not None:
+            # After commit, so Redis never runs ahead of the DB.
+            StockService.sync_after_commit(ticket_type.id, ticket_type.remaining_tickets)
         cache.invalidate(event_namespace(event_id))
 
-        return TicketTypeResponseSchema.model_validate(result)
+        return TicketTypeResponseSchema.model_validate(ticket_type)

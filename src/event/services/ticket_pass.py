@@ -15,6 +15,7 @@ from io import BytesIO
 import qrcode
 
 from src.core.config import settings
+from src.core.metrics import CHECKINS
 from src.core.db import DbSession, atomic_transaction
 from src.core.exceptions import (
     BadRequestException,
@@ -45,9 +46,11 @@ def parse_pass_code(code: str) -> uuid.UUID:
         prefix, raw_id, signature = code.strip().split(".")
         reservation_id = uuid.UUID(raw_id)
     except ValueError:
+        CHECKINS.labels(outcome="invalid").inc()
         raise BadRequestException("Not a valid ticket code.")
     if prefix != PREFIX or not hmac.compare_digest(
             signature, _signature(reservation_id)):
+        CHECKINS.labels(outcome="invalid").inc()
         raise BadRequestException("Not a valid ticket code.")
     return reservation_id
 
@@ -80,6 +83,7 @@ class TicketPassService:
             if reservation.status.value != ReservationStatuses.COMPLETED.value:
                 raise BadRequestException("This ticket has not been paid for.")
             if reservation.checked_in_at is not None:
+                CHECKINS.labels(outcome="duplicate").inc()
                 raise IdempotencyConflictException(
                     "Already checked in at "
                     f"{reservation.checked_in_at:%Y-%m-%d %H:%M} UTC.")
@@ -92,4 +96,5 @@ class TicketPassService:
                 ticket_quantity=reservation.ticket_quantity,
                 checked_in_at=reservation.checked_in_at,
             )
+        CHECKINS.labels(outcome="admitted").inc()
         return response

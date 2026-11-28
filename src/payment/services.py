@@ -24,6 +24,7 @@ from src.core.exceptions import (
     NotFoundException,
 )
 from src.core.logger import logger
+from src.core.metrics import PAYMENTS
 from src.event.models.reservation import Transaction
 from src.event.schemas.reservation import PurchaseResponseSchema
 from src.event.services.reservation import ReservationService
@@ -150,6 +151,7 @@ class PaymentService:
         any number of times for the same payment."""
         refund_reason: str | None = None
         delivery_ids: list[uuid.UUID] = []
+        transaction_settled = False
 
         with atomic_transaction(db):
             # Lock order before reservation, in every path, so verify and the
@@ -184,6 +186,7 @@ class PaymentService:
                     order.status = PaymentOrderStatus.PAID
                     order.provider_payment_id = payment_id
                     order.transaction_id = transaction.id
+                    transaction_settled = True
                     db.flush()
                     db.refresh(transaction)
                     response = PurchaseResponseSchema.model_validate(transaction)
@@ -201,7 +204,10 @@ class PaymentService:
                                payment_id, refund_reason)
 
         if refund_reason:
+            PAYMENTS.labels(provider=PROVIDER, outcome="refunded").inc()
             raise BadRequestException(
                 f"{refund_reason} Your payment has been refunded.")
+        if delivery_ids or transaction_settled:
+            PAYMENTS.labels(provider=PROVIDER, outcome="paid").inc()
         enqueue_webhooks(delivery_ids)
         return response

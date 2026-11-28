@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from src.core.celery_app import celery_app  # noqa: F401
 from src.auth.routes import router as auth_router
 from src.core.routes import router as core_router
+from src.core.health import router as health_router
 from src.account.router import router as account_router
 from src.payment.routes import router as payment_router
 from src.event.router import router as event_router
@@ -15,6 +16,7 @@ app = FastAPI()
 
 app.add_middleware(CorrelationIdMiddleware)
 
+app.include_router(health_router)
 app.include_router(core_router, prefix="/api/v1/core", tags=["Core"])
 app.include_router(account_router, prefix="/api/v1/account")
 app.include_router(event_router, prefix="/api/v1", tags=["Event"])

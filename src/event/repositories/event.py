@@ -1,6 +1,6 @@
 from typing import Any
 from uuid import UUID
-from sqlalchemy import select, update
+from sqlalchemy import func, or_, select, update
 from src.account.models import User
 from src.core.db import DbSession
 from src.core.logger import logger
@@ -20,20 +20,28 @@ class EventRepository:
         return instance
 
     @staticmethod
-    def get_events(db: DbSession):
-        try:
-            events = (
-                db.query(
-                    Event,
-                    User.email.label("organizer_email")
-                )
-                .join(User, Event.organizer_id == User.id)
-                .all()
-            )
-            return events
-        except Exception as e:
-            logger.exception(f"Error: {str(e)}")
-            raise e
+    def get_events(db: DbSession, limit: int, offset: int,
+                   search: str | None = None, upcoming_only: bool = True):
+        """Ordered by start time, id (a stable order, so pages don't skip or
+        repeat rows). Offset paging is fine at this size; past ~10k rows a
+        keyset cursor on (start_time, id) would avoid deep-offset scans."""
+        query = (
+            db.query(Event, User.email.label("organizer_email"))
+            .join(User, Event.organizer_id == User.id)
+        )
+        if upcoming_only:
+            query = query.filter(Event.end_time >= func.now())
+        if search:
+            # Escape LIKE wildcards so "%" in a search is a literal "%".
+            pattern = "%" + search.replace("\\", "\\\\").replace(
+                "%", "\\%").replace("_", "\\_") + "%"
+            query = query.filter(or_(
+                Event.name.ilike(pattern, escape="\\"),
+                Event.location.ilike(pattern, escape="\\"),
+                Event.venue.ilike(pattern, escape="\\"),
+            ))
+        return (query.order_by(Event.start_time, Event.id)
+                .limit(limit).offset(offset).all())
 
     @staticmethod
     def get_events_by_organizer(db: DbSession, organizer_id: UUID):

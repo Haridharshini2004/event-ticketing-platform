@@ -51,7 +51,7 @@ def test_reads_are_cached_and_invalidated(make_sale, client, auth, monkeypatch):
     calls = []
     original = EventRepository.get_events
     monkeypatch.setattr(EventRepository, "get_events",
-                        lambda db: calls.append(1) or original(db))
+                        lambda db, *args: calls.append(1) or original(db, *args))
 
     assert client.get("/api/v1/events/").status_code == 200
     client.get("/api/v1/events/")

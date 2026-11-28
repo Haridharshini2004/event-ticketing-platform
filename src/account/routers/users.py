@@ -1,15 +1,17 @@
 import uuid
 from typing import List
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 from src.account.dependencies import CurrentUser, SuperUser
 
 from src.account.schemas import (
+    ChangePasswordSchema,
     UpdateUserSchema,
     UserSchema,
     UserResponseSchema,
 )
 
 from src.account.services import UserService
+from src.core import rate_limit
 from src.core.db import DbSession
 from src.core.exceptions import NotFoundException
 
@@ -20,6 +22,7 @@ router = APIRouter(prefix="/users", tags=["Account"])
     "/",
     response_model=UserResponseSchema,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit.per_ip(rate_limit.SIGNUP))],
 )
 def create_user(db: DbSession, user: UserSchema) -> UserResponseSchema:
     """
@@ -49,6 +52,16 @@ def update_user(db: DbSession, current_user: CurrentUser, user: UpdateUserSchema
     Update user profile.
     """
     return UserService.update_user(db, current_user.id, user)
+
+
+@router.post("/profile/password", status_code=status.HTTP_204_NO_CONTENT,
+             dependencies=[Depends(rate_limit.per_ip(rate_limit.LOGIN))])
+def change_password(
+    db: DbSession, current_user: CurrentUser, payload: ChangePasswordSchema
+) -> None:
+    """Changes the password and logs out every session, this one included."""
+    UserService.change_password(
+        db, current_user.id, payload.current_password, payload.new_password)
 
 
 @router.get("/{user_id}", response_model=UserResponseSchema)

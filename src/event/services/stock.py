@@ -1,6 +1,10 @@
 import uuid
 from enum import Enum
 
+from redis.exceptions import RedisError
+
+from src.core.logger import logger
+from src.core.metrics import REDIS_DEGRADED
 from src.core.redis import redis_client
 
 # Atomically checks-and-decrements a per-ticket-type counter in one round
@@ -41,6 +45,17 @@ class StockService:
     @classmethod
     def seed(cls, ticket_type_id: uuid.UUID, remaining_tickets: int) -> None:
         redis_client.set(cls._key(ticket_type_id), remaining_tickets)
+
+    @classmethod
+    def sync_after_commit(cls, ticket_type_id: uuid.UUID, remaining_tickets: int) -> None:
+        """Mirrors a committed DB value into Redis. A failure here is logged,
+        not raised: the DB write already happened, the DB constraint still
+        prevents overselling, and the reconciliation task re-syncs Redis."""
+        try:
+            cls.seed(ticket_type_id, remaining_tickets)
+        except RedisError:
+            REDIS_DEGRADED.labels(component="stock").inc()
+            logger.error("Stock sync to Redis failed for %s", ticket_type_id)
 
     @classmethod
     def seed_if_missing(cls, ticket_type_id: uuid.UUID, remaining_tickets: int) -> None:

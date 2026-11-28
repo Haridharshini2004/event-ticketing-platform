@@ -47,6 +47,12 @@ class UserResponseSchema(BaseUserSchema, BaseResponseSchema):
     role: BaseRoleSchema
     is_active: bool
     is_superuser: bool
+    token_version: int = Field(default=0, exclude=True)
     is_profile_complete: bool
 
     model_config: ConfigDict = {"from_attributes": True}
+
+
+class ChangePasswordSchema(BaseModel):
+    current_password: str = Field(max_length=100)
+    new_password: str = Field(min_length=8, max_length=100)

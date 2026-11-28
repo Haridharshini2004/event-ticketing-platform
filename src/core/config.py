@@ -4,6 +4,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    # production turns on the startup checks in _production_is_safe.
+    ENVIRONMENT: Literal["development", "production"] = "development"
+    # Demo deployments only: lets production run without a payment gateway.
+    ALLOW_FAKE_PAYMENTS: bool = False
+
     SECRET_KEY: str
     ALGORITHM: str
     ACCESS_TOKEN_EXPIRE_MINUTES: int
@@ -63,6 +68,8 @@ class Settings(BaseSettings):
 
     IDEMPOTENCY_KEY_TTL_SECONDS: int = 24 * 60 * 60
 
+    RATE_LIMIT_ENABLED: bool = True
+
     # fake: POST /reservations/{id}/payments completes instantly with no
     # gateway (dev, tests, load tests). razorpay: real orders, checkout and
     # signed webhooks; the fake endpoint is then refused.
@@ -74,7 +81,31 @@ class Settings(BaseSettings):
     RAZORPAY_API_URL: str = "https://api.razorpay.com/v1"
 
     # "ignore": .env also carries variables meant for compose, not the app.
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # hide_input_in_errors: a failed check must never print secrets into logs.
+    model_config = SettingsConfigDict(
+        env_file=".env", extra="ignore", hide_input_in_errors=True)
+
+    @model_validator(mode="after")
+    def _production_is_safe(self) -> "Settings":
+        """Refuse to start in production with settings that are fine for a
+        laptop but dangerous on the internet. Failing at boot is far better
+        than discovering it from an incident."""
+        if self.ENVIRONMENT != "production":
+            return self
+        problems = []
+        if len(self.SECRET_KEY) < 32 or "change-me" in self.SECRET_KEY:
+            problems.append("SECRET_KEY must be at least 32 random characters "
+                            "(openssl rand -hex 32)")
+        if self.WEBHOOK_ALLOW_PRIVATE_TARGETS:
+            problems.append("WEBHOOK_ALLOW_PRIVATE_TARGETS must be false (SSRF)")
+        if self.PAYMENT_PROVIDER == "fake" and not self.ALLOW_FAKE_PAYMENTS:
+            problems.append("PAYMENT_PROVIDER=fake gives tickets away; use razorpay "
+                            "or set ALLOW_FAKE_PAYMENTS=true for a demo")
+        if not self.RATE_LIMIT_ENABLED:
+            problems.append("RATE_LIMIT_ENABLED must be true")
+        if problems:
+            raise ValueError("Unsafe production settings: " + "; ".join(problems))
+        return self
 
     @model_validator(mode="after")
     def _razorpay_needs_keys(self) -> "Settings":

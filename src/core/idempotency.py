@@ -3,9 +3,11 @@ import json
 from typing import Any, Callable
 
 from pydantic import BaseModel
+from redis.exceptions import RedisError
 
 from src.core.config import settings
 from src.core.exceptions import IdempotencyConflictException
+from src.core.logger import logger
 from src.core.redis import redis_client
 
 
@@ -79,14 +81,20 @@ class IdempotencyService:
             else result
         )
 
-        redis_client.set(
-            key,
-            json.dumps({
-                "status": "completed",
-                "request_hash": request_hash,
-                "response": response_payload,
-            }),
-            ex=settings.IDEMPOTENCY_KEY_TTL_SECONDS,
-        )
+        try:
+            redis_client.set(
+                key,
+                json.dumps({
+                    "status": "completed",
+                    "request_hash": request_hash,
+                    "response": response_payload,
+                }),
+                ex=settings.IDEMPOTENCY_KEY_TTL_SECONDS,
+            )
+        except RedisError:
+            # The work is committed: report success. A retry with this key
+            # then gets 409 "still processing" instead of a replay, and the DB
+            # row lock still stops a second payment.
+            logger.error("Could not store idempotent response for %s", key)
 
         return response_payload, False

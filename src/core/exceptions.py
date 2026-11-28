@@ -2,6 +2,7 @@ from typing import Callable
 from fastapi import Request, status
 from src.core.logger import logger
 from fastapi.responses import JSONResponse
+from redis.exceptions import RedisError
 
 
 class AuthenticationErrorException(Exception):
@@ -38,6 +39,20 @@ class IdempotencyConflictException(Exception):
     def __init__(self, message: str = "Idempotency-Key conflict.") -> None:
         self.message: str = message
         super().__init__(self.message)
+
+
+class RateLimitedException(Exception):
+    def __init__(self, retry_after: int,
+                 message: str = "Too many requests. Slow down and retry shortly.") -> None:
+        self.retry_after = retry_after
+        self.message = message
+        super().__init__(message)
+
+
+class ServiceUnavailableException(Exception):
+    def __init__(self, message: str = "Temporarily unavailable. Please retry shortly.") -> None:
+        self.message = message
+        super().__init__(message)
 
 
 class InternalInvariantError(Exception):
@@ -99,6 +114,26 @@ def register_global_exceptions(app: Callable) -> None:
         logger.info(f"{exc.message}")
         code = 403 if isinstance(exc, ForbiddenException) else 400
         return JSONResponse(status_code=code, content={"detail": exc.message})
+
+    @app.exception_handler(RateLimitedException)
+    def rate_limited_handler(request: Request, exc: RateLimitedException) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            content={"detail": exc.message},
+            headers={"Retry-After": str(exc.retry_after)},
+        )
+
+    @app.exception_handler(ServiceUnavailableException)
+    @app.exception_handler(RedisError)
+    def unavailable_handler(request: Request, exc: Exception) -> JSONResponse:
+        # A Redis outage on a path that can't safely degrade (idempotency,
+        # waiting queue) is a retryable 503, not a 500.
+        logger.error(f"Service unavailable: {exc!r}")
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"detail": ServiceUnavailableException().message},
+            headers={"Retry-After": "5"},
+        )
 
     @app.exception_handler(InternalInvariantError)
     def internal_invariant_exception_handler(

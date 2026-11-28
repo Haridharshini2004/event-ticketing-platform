@@ -6,6 +6,7 @@ from starlette.concurrency import run_in_threadpool
 
 from src.account.dependencies import CurrentUser
 from src.core.config import settings
+from src.core import rate_limit
 from src.core.db import DbSession
 from src.core.exceptions import BadRequestException
 from src.event.schemas.reservation import PurchaseResponseSchema
@@ -30,6 +31,7 @@ def payment_config() -> dict[str, str]:
 def create_razorpay_order(
     db: DbSession, reservation_id: UUID, current_user: CurrentUser
 ) -> RazorpayOrderResponseSchema:
+    rate_limit.hit(rate_limit.PAY, str(current_user.id))
     return PaymentService.create_razorpay_order(db, reservation_id, current_user.id)
 
 
@@ -40,6 +42,7 @@ def verify_razorpay_payment(
     payload: RazorpayVerifySchema,
     current_user: CurrentUser,
 ) -> PurchaseResponseSchema:
+    rate_limit.hit(rate_limit.PAY, str(current_user.id))
     return PaymentService.verify_razorpay_payment(
         db, reservation_id, current_user.id, payload)
 

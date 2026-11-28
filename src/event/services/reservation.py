@@ -14,6 +14,10 @@ from src.core.exceptions import (
     NoEnoughTicketException,
     NotFoundException,
 )
+from redis.exceptions import RedisError
+
+from src.core.logger import logger
+from src.core.metrics import PAYMENTS, REDIS_DEGRADED, SOLD_OUT, TICKETS_RESERVED
 from src.core.models import DataLookup
 from src.core.repositories import DataLookupRepository
 from src.event.cache_keys import event_namespace
@@ -91,21 +95,26 @@ class ReservationService:
             if event.high_demand else nullcontext()
         )
 
-        with admission, atomic_transaction(db):
-            reservation = ReservationRepository.create(
-                db,
-                serialized_data
-            )
+        try:
+            with admission, atomic_transaction(db):
+                reservation = ReservationRepository.create(
+                    db,
+                    serialized_data
+                )
 
-            ReservationService.create_tickets(
-                db,
-                reservation.id,
-                event_id,
-                ticket_type_id,
-                ticket_quantity
-            )
+                ReservationService.create_tickets(
+                    db,
+                    reservation.id,
+                    event_id,
+                    ticket_type_id,
+                    ticket_quantity
+                )
 
-            db.refresh(reservation)
+                db.refresh(reservation)
+        except NoEnoughTicketException:
+            SOLD_OUT.labels(strategy=settings.STOCK_STRATEGY).inc()
+            raise
+        TICKETS_RESERVED.labels(strategy=settings.STOCK_STRATEGY).inc(ticket_quantity)
 
         cache.invalidate(event_namespace(event_id))
 
@@ -255,14 +264,25 @@ class ReservationService:
         if not t_type:
             raise NotFoundException("Ticket type not found.")
 
-        decrement_result = StockService.try_decrement(
-            ticket_type_id, ticket_quantity)
-
-        if decrement_result == StockDecrementResult.NOT_SEEDED:
-            StockService.seed_if_missing(
-                ticket_type_id, t_type.remaining_tickets)
+        try:
             decrement_result = StockService.try_decrement(
                 ticket_type_id, ticket_quantity)
+
+            if decrement_result == StockDecrementResult.NOT_SEEDED:
+                StockService.seed_if_missing(
+                    ticket_type_id, t_type.remaining_tickets)
+                decrement_result = StockService.try_decrement(
+                    ticket_type_id, ticket_quantity)
+        except RedisError:
+            # Nothing is written to the DB yet, so falling back is safe: the
+            # row lock enforces the same invariant, just slower. If the
+            # decrement did land before the error, the counter is now low and
+            # the reconciliation task corrects it.
+            REDIS_DEGRADED.labels(component="stock").inc()
+            logger.warning("Redis unavailable; using db_lock for this booking")
+            return ReservationService._create_tickets_db_lock(
+                db, reservation_id, event_id, ticket_type_id,
+                ticket_quantity, ticket_status_id)
 
         if decrement_result == StockDecrementResult.NOT_SEEDED:
             raise InternalInvariantError(
@@ -290,7 +310,10 @@ class ReservationService:
         except Exception:
             # The DB write failed/rolled back — give the tickets back to
             # Redis so it doesn't stay permanently lower than the DB.
-            StockService.increment(ticket_type_id, ticket_quantity)
+            try:
+                StockService.increment(ticket_type_id, ticket_quantity)
+            except RedisError:
+                REDIS_DEGRADED.labels(component="stock").inc()  # reconciliation fixes it
             raise
 
         return tickets
@@ -444,6 +467,7 @@ class ReservationService:
             db.refresh(instance)
             response = PurchaseResponseSchema.model_validate(instance)
 
+        PAYMENTS.labels(provider="fake", outcome="paid").inc()
         enqueue_webhooks(delivery_ids)
         return response
 
@@ -472,8 +496,11 @@ class ReservationService:
 
         # Only after the DB commit, so Redis never runs ahead of it.
         for ticket_type_id, quantity in released:
-            if StockService.read(ticket_type_id) is not None:
-                StockService.increment(ticket_type_id, quantity)
+            try:
+                if StockService.read(ticket_type_id) is not None:
+                    StockService.increment(ticket_type_id, quantity)
+            except RedisError:
+                REDIS_DEGRADED.labels(component="stock").inc()  # reconciliation fixes it
 
         cache.invalidate(*(event_namespace(e) for e in event_ids))
 

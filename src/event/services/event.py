@@ -3,11 +3,13 @@ import uuid
 from src.core import cache
 from src.core.db import DbSession
 from src.event.cache_keys import EVENT_LIST, event_namespace
-from src.core.exceptions import NotFoundException
+from sqlalchemy import func, select
+
+from src.core.exceptions import BadRequestException, NotFoundException
 from src.event.repositories.event import EventRepository
 from src.event.schemas.event import EventResponseSchema, EventSchema
 
-from src.event.models.event import Event
+from src.event.models.event import Event, TicketType
 
 
 class EventService:
@@ -46,19 +48,23 @@ class EventService:
         ]
 
     @staticmethod
-    def get_events(db: DbSession) -> list[EventResponseSchema]:
+    def get_events(db: DbSession, limit: int = 24, offset: int = 0,
+                   search: str | None = None) -> list[EventResponseSchema]:
         def load() -> list[dict]:
             return [
                 EventResponseSchema(
                     **event.__dict__, organizer_email=email
                 ).model_dump(mode="json")
-                for event, email in EventRepository.get_events(db)
+                for event, email in EventRepository.get_events(
+                    db, limit, offset, search)
             ]
 
-        return [
-            EventResponseSchema.model_validate(item)
-            for item in cache.get_or_set(EVENT_LIST, "list", load)
-        ]
+        # Each page is cached under the list's version, so one invalidation
+        # drops every page. Searches aren't cached: too many distinct keys
+        # for too little reuse.
+        rows = load() if search else cache.get_or_set(
+            EVENT_LIST, f"page:{limit}:{offset}", load)
+        return [EventResponseSchema.model_validate(item) for item in rows]
 
     @staticmethod
     def get_event(db: DbSession, event_id: uuid.UUID) -> EventResponseSchema:
@@ -78,6 +84,19 @@ class EventService:
         serialized_data: dict[str, Any] = payload.model_dump(exclude_unset=True)
 
         event_obj = EventService.get_owned_event(db, event_id, user_id)
+
+        start = serialized_data.get("start_time", event_obj.start_time)
+        end = serialized_data.get("end_time", event_obj.end_time)
+        if end.replace(tzinfo=None) <= start.replace(tzinfo=None):
+            raise BadRequestException("end_time must be after start_time")
+        if "total_tickets" in serialized_data:
+            allocated = db.scalar(
+                select(func.coalesce(func.sum(TicketType.total_tickets), 0))
+                .where(TicketType.event_id == event_id))
+            if serialized_data["total_tickets"] < allocated:
+                raise BadRequestException(
+                    f"Ticket types already allocate {allocated} seats; "
+                    "reduce them first.")
 
         result: Event = EventRepository.update_event(db, serialized_data, event_obj)
         cache.invalidate(EVENT_LIST, event_namespace(event_id))

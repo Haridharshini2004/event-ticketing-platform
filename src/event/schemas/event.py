@@ -1,5 +1,5 @@
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from src.core.schemas import BaseResponseSchema
 
 
@@ -35,3 +35,27 @@ class EventResponseSchema(EventSchema, BaseResponseSchema):
     model_config: ConfigDict = {
         "from_attributes": True
     }
+
+
+# Input schemas carry the validation; the response schemas above stay loose
+# so reading an old row can never fail.
+class EventCreateSchema(EventSchema):
+    name: str = Field(min_length=1, max_length=100)
+    description: str = Field(min_length=1, max_length=5000)
+    location: str = Field(min_length=1, max_length=100)
+    venue: str = Field(min_length=1, max_length=100)
+    total_tickets: int = Field(gt=0, le=1_000_000)
+
+    @model_validator(mode="after")
+    def _ends_after_start(self):
+        if self.end_time <= self.start_time:
+            raise ValueError("end_time must be after start_time")
+        return self
+
+
+class EventUpdateSchema(UpdateEventSchema):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    description: str | None = Field(default=None, min_length=1, max_length=5000)
+    location: str | None = Field(default=None, min_length=1, max_length=100)
+    venue: str | None = Field(default=None, min_length=1, max_length=100)
+    total_tickets: int | None = Field(default=None, gt=0, le=1_000_000)

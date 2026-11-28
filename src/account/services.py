@@ -4,6 +4,7 @@ from fastapi.security import OAuth2PasswordBearer
 import jwt
 from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status
+from sqlalchemy import update
 from sqlalchemy.exc import SQLAlchemyError
 from src.account.repositories import RoleRepository, UserRepository
 from src.core.db import DbSession
@@ -179,6 +180,24 @@ class UserService:
                 f"Database Error while updating users. {str(e)}")
 
     @staticmethod
+    def bump_token_version(db: DbSession, user_id: uuid.UUID) -> None:
+        # Atomic in SQL, so two concurrent revocations can't collide.
+        db.execute(update(User).where(User.id == user_id)
+                   .values(token_version=User.token_version + 1))
+        db.commit()
+
+    @staticmethod
+    def change_password(db: DbSession, user_id: uuid.UUID,
+                        current_password: str, new_password: str) -> None:
+        user = UserRepository.get_user_by_id(db, user_id)
+        if not bcrypt_context.verify(current_password, user.password):
+            raise BadRequestException("Current password is incorrect.")
+        user.password = UserService.get_password_hash(new_password)
+        db.commit()
+        # Any stolen token stops working along with the old password.
+        UserService.bump_token_version(db, user_id)
+
+    @staticmethod
     def get_current_user(db: DbSession, token: oauth_token_bearer) -> UserResponseSchema:
         try:
             payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
@@ -188,7 +207,8 @@ class UserService:
         except jwt.InvalidTokenError:
             raise AuthenticationErrorException()
         user: User | None = UserRepository.get_user_by_id(db, user_id)
-        if not user:
+        if (not user or not user.is_active
+                or payload.get("ver", 0) != user.token_version):
             raise AuthenticationErrorException()
 
         current_user = UserResponseSchema.model_validate(user)

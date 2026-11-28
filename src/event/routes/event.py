@@ -1,11 +1,12 @@
 from uuid import UUID
-from fastapi import Header, Request, UploadFile
+from fastapi import Header, Query, Request, UploadFile
 from fastapi.routing import APIRouter
 from src.account.dependencies import CurrentUser
+from src.core import rate_limit
 from src.core.db import DbSession
 from src.core.exceptions import NotFoundException
 from src.core.idempotency import IdempotencyService
-from src.event.schemas.event import EventSchema, EventResponseSchema, UpdateEventSchema
+from src.event.schemas.event import EventCreateSchema, EventResponseSchema, EventUpdateSchema
 from src.event.schemas.reservation import (
      CheckInRequestSchema,
      CheckInResponseSchema,
@@ -13,7 +14,11 @@ from src.event.schemas.reservation import (
      ReservationSchema
 )
 from src.event.services.ticket_pass import TicketPassService
-from src.event.schemas.ticket import TicketTypeResponseSchema, TicketTypeSchema, UpdateTicketTypeSchema
+from src.event.schemas.ticket import (
+    TicketTypeCreateSchema,
+    TicketTypeResponseSchema,
+    TicketTypeUpdateSchema,
+)
 from src.event.services.event import EventService
 from src.event.services.image import EventImageService, MAX_IMAGE_BYTES
 from src.event.services.analytics import AnalyticsService
@@ -29,15 +34,22 @@ router = APIRouter(prefix="/events")
 @router.post("/")
 def create_events(
     db: DbSession,
-    payload: EventSchema,
+    payload: EventCreateSchema,
     current_user: CurrentUser,
 ) -> EventResponseSchema:
     return EventService.create_events(db, payload, current_user.id)
 
 
 @router.get("/")
-def get_events(db: DbSession) -> list[EventResponseSchema]:
-    return EventService.get_events(db)
+def get_events(
+    db: DbSession,
+    limit: int = Query(24, ge=1, le=100),
+    offset: int = Query(0, ge=0, le=10_000),
+    q: str | None = Query(None, max_length=100, description="Search name, city, venue"),
+) -> list[EventResponseSchema]:
+    """Upcoming events, soonest first. Page with limit/offset; a page shorter
+    than `limit` is the last one."""
+    return EventService.get_events(db, limit, offset, (q or "").strip() or None)
 
 
 # Declared before /{event_id} so "mine" isn't parsed as an id.
@@ -56,7 +68,7 @@ def get_event(db: DbSession, event_id: UUID) -> EventResponseSchema:
 
 @router.patch("/{event_id}")
 def update_event(
-    db: DbSession, event: UpdateEventSchema, event_id: UUID,
+    db: DbSession, event: EventUpdateSchema, event_id: UUID,
     current_user: CurrentUser,
 ) -> EventResponseSchema:
     return EventService.update_event(db, event, event_id, current_user.id)
@@ -66,7 +78,7 @@ def update_event(
 def create_ticket_types(
     db: DbSession,
     event_id: UUID,
-    payload: TicketTypeSchema,
+    payload: TicketTypeCreateSchema,
     current_user: CurrentUser,
 ) -> TicketTypeResponseSchema:
     EventService.get_owned_event(db, event_id, current_user.id)
@@ -93,7 +105,7 @@ def get_ticket_type(
 @router.patch("/{event_id}/ticket_types/{ticket_type_id}")
 def update_ticket_type(
     db: DbSession,
-    ticket_type: UpdateTicketTypeSchema,
+    ticket_type: TicketTypeUpdateSchema,
     event_id: UUID,
     ticket_type_id: UUID,
     current_user: CurrentUser,
@@ -109,8 +121,9 @@ def create_reservations(
     current_user: CurrentUser,
     payload: ReservationSchema,
     request: Request,
-    idempotency_key: str = Header(..., alias="Idempotency-Key"),
+    idempotency_key: str = Header(..., alias="Idempotency-Key", max_length=100),
 ) -> ReservationResponseSchema:
+    rate_limit.hit(rate_limit.RESERVE, str(current_user.id))
     raw_body = payload.model_dump_json().encode()
 
     response, _ = IdempotencyService.execute(
@@ -179,5 +192,6 @@ def check_in(
     current_user: CurrentUser,
 ) -> CheckInResponseSchema:
     """Scan a ticket QR at the door. Organizer only; each pass works once."""
+    rate_limit.hit(rate_limit.CHECKIN, str(current_user.id))
     EventService.get_owned_event(db, event_id, current_user.id)
     return TicketPassService.check_in(db, event_id, payload.code)

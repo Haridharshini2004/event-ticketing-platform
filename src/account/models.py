@@ -4,7 +4,8 @@ from sqlalchemy import (
     ForeignKey,
     String,
     Boolean,
-    UniqueConstraint
+    UniqueConstraint,
+    Integer,
 )
 from sqlalchemy.orm import mapped_column, Mapped, relationship
 from src.core.models import AbstractBaseModel
@@ -50,6 +51,11 @@ class User(AbstractBaseModel):
     is_superuser: Mapped[bool] = mapped_column(Boolean(), default=False)
 
     is_profile_complete: Mapped[bool] = mapped_column(Boolean(), default=False)
+
+    # Embedded in every JWT; bumping it revokes all of the user's tokens
+    # (log out everywhere, password change). JWTs are otherwise unrevocable.
+    token_version: Mapped[int] = mapped_column(
+        Integer(), nullable=False, default=0, server_default="0")
 
     # Relationships
     role: Mapped["Role"] = relationship(single_parent=True)

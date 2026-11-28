@@ -4,6 +4,7 @@ from fastapi.routing import APIRouter
 
 from src.account.dependencies import CurrentUser
 from src.core.config import settings
+from src.core import rate_limit
 from src.core.db import DbSession
 from src.core.idempotency import IdempotencyService
 
@@ -35,8 +36,9 @@ def purchase_tickets(
     payload: PurchaseRequestSchema,
     bg_tasks: BackgroundTasks,
     request: Request,
-    idempotency_key: str = Header(..., alias="Idempotency-Key"),
+    idempotency_key: str = Header(..., alias="Idempotency-Key", max_length=100),
 ) -> PurchaseResponseSchema:
+    rate_limit.hit(rate_limit.PAY, str(current_user.id))
     raw_body = payload.model_dump_json().encode()
 
     response, was_replayed = IdempotencyService.execute(
