@@ -1,4 +1,4 @@
-# Event Ticket Reservation
+# Event Ticketing Platform
 
 <div align="center">
 
@@ -6,20 +6,33 @@
 
 **A scalable event ticket booking platform built with modern backend technologies**
 
+[![CI](https://github.com/Haridharshini2004/event-ticketing-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/Haridharshini2004/event-ticketing-platform/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/Python-3.12+-blue.svg)](https://python.org)
+[![Python](https://img.shields.io/badge/Python-3.11+-blue.svg)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-brightgreen.svg)](https://fastapi.tiangolo.com)
 [![Docker](https://img.shields.io/badge/Docker-20.10+-blue.svg)](https://docker.com)
 
-**Contact**: [degisew.mengist21@gmail.com](mailto:degisew.mengist21@gmail.com) | [LinkedIn](https://linkedin.com/in/degisew-mengist)
+Extends [degisew/event_ticketing_fastapi](https://github.com/degisew/event_ticketing_fastapi) (MIT) by Degisew Mengist.
 
 </div>
 
 ## Overview
 
-An advanced Online Event Ticketing System that enables users to seamlessly browse, book, and manage event tickets. Designed for organizers to create and manage events, and for attendees to easily purchase tickets and track their bookings.
+An event ticketing backend built to stay correct under flash-sale traffic: no overselling, no double charges, and a ledger that always balances.
 
-**Key Features**:
+**What this fork adds** to the original CRUD app (see the commit history):
+
+- Two interchangeable anti-overselling strategies (Postgres row locks, Redis Lua atomic counters), compared under a 500-buyer Locust load test
+- Idempotent booking and payment (`Idempotency-Key`), and a double-entry ledger with organizer payouts
+- Razorpay checkout with signature verification, a signed webhook, and automatic refunds for payments that can't be fulfilled
+- Virtual waiting queue for high-demand events, and a versioned Redis read cache
+- HMAC-signed organizer webhooks with exponential-backoff retries and SSRF protection
+- Organizer analytics, JSON logs with request IDs carried into Celery tasks
+- Admin-only endpoints, organizer-only event data, and restricted sign-up roles
+- AWS deployment as code: Terraform for EC2, RDS, S3, optional ElastiCache and a budget alert; Caddy for HTTPS
+- A connection-pool deadlock found by the load test and fixed (commit "Add Locust load test")
+
+**Original features**:
 
 - Secure JWT authentication and role-based access control.
 - Containerized deployment with Docker.
@@ -48,11 +61,11 @@ An advanced Online Event Ticketing System that enables users to seamlessly brows
 
 ```bash
 # Clone the repo
-git clone https://github.com/degisew/event_ticketing_fastapi.git
-cd event_ticketing_fastapi
+git clone https://github.com/Haridharshini2004/event-ticketing-platform.git
+cd event-ticketing-platform
 
 # Run with Docker
-docker-compose up --build
+docker compose up --build
 
 # OR run locally
 python -m venv venv
@@ -95,8 +108,8 @@ fastapi dev main.py
 1. **Clone the Repository**:
 
    ```bash
-   git clone https://github.com/degisew/event_ticketing_fastapi.git
-   cd event_ticketing_fastapi
+   git clone https://github.com/Haridharshini2004/event-ticketing-platform.git
+   cd event-ticketing-platform
    ```
 
 2. **Configure Environment**:
@@ -126,7 +139,7 @@ fastapi dev main.py
    - **Docker (Recommended)**:
 
      ```bash
-     docker-compose up --build
+     docker compose up --build
      ```
 
    - **Local Development**:
@@ -235,9 +248,12 @@ If port 6379 is taken, set `REDIS_HOST_PORT`.
 
 **Tech Stack**:
 
-- **Backend**: FastAPI for RESTful APIs
-- **Database**: PostgreSQL
-- **DevOps**: Docker, Docker-compose
+- **Backend**: FastAPI, SQLAlchemy 2, Alembic, Pydantic v2
+- **Data**: PostgreSQL 16, Redis 7
+- **Background work**: Celery worker and beat
+- **Payments**: Razorpay
+- **Testing**: pytest against real Postgres and Redis, Locust load tests, GitHub Actions CI
+- **Infrastructure**: Docker, Terraform (AWS EC2, RDS, S3, ElastiCache, Budgets), Caddy
 
 <!-- ## Testing
 
@@ -266,7 +282,7 @@ MIT License. See [LICENSE](LICENSE).
 
 **⭐ Star this repo if you found it useful!**
 
-Built by [Degisew Mengist](https://github.com/degisew)
+Extended by [Haridharshini](https://github.com/Haridharshini2004), from the original by [Degisew Mengist](https://github.com/degisew)
 
 [⬆ Back to Top](#event-ticket-reservation)
 
