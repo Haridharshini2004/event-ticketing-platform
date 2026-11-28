@@ -1,0 +1,44 @@
+# promtool test rules alerts_test.yml: the alerts fire when they should
+# and stay quiet when they shouldn't.
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'up{job="api"}'
+        values: '1 1 0 0 0'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: APIDown
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: APIDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: api}
+            exp_annotations: {summary: "API is not answering /metrics", runbook: "RUNBOOK.md#api-down"}
+
+  - interval: 1m
+    input_series:
+      # 1000 req/min, 5% of them 500s, for 15 minutes
+      - series: 'http_requests_total{status="200"}'
+        values: '0+950x15'
+      - series: 'http_requests_total{status="500"}'
+        values: '0+50x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: HighErrorRate
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "5% of requests are failing", runbook: "RUNBOOK.md#high-error-rate"}
+
+  - interval: 1m
+    input_series:
+      # healthy: 0.1% errors
+      - series: 'http_requests_total{status="200"}'
+        values: '0+999x15'
+      - series: 'http_requests_total{status="500"}'
+        values: '0+1x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: HighErrorRate
+        exp_alerts: []

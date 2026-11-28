@@ -1,0 +1,61 @@
+# Each alert says what's wrong and where to look first; the matching
+# runbook section is in docs/RUNBOOK.md.
+groups:
+  - name: ticketing
+    rules:
+      - alert: APIDown
+        expr: up{job="api"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "API is not answering /metrics"
+          runbook: "RUNBOOK.md#api-down"
+
+      - alert: HighErrorRate
+        # More than 1% of requests failing with 5xx over 5 minutes.
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(http_requests_total[5m])), 1e-9) > 0.01
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of requests are failing"
+          runbook: "RUNBOOK.md#high-error-rate"
+
+      - alert: SlowBookings
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(
+            http_request_duration_seconds_bucket{route=~".*/reservations"}[5m]))) > 1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "p95 booking latency is {{ $value | humanizeDuration }}"
+          runbook: "RUNBOOK.md#slow-bookings"
+
+      - alert: RedisDegraded
+        expr: sum(increase(redis_degraded_total[5m])) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "Falling back because Redis is failing ({{ $value }} times in 5m)"
+          runbook: "RUNBOOK.md#redis-degraded"
+
+      - alert: RefundSpike
+        expr: sum(increase(payments_total{outcome="refunded"}[15m])) > 20
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} refunds in 15 minutes"
+          runbook: "RUNBOOK.md#refund-spike"
+
+      - alert: CredentialStuffing
+        expr: sum(increase(auth_events_total{event="login_failed"}[5m])) > 100
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} failed logins in 5 minutes"
+          runbook: "RUNBOOK.md#credential-stuffing"
+
+      - alert: StolenSessionToken
+        expr: sum(increase(auth_events_total{event="refresh_reuse_detected"}[15m])) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "A reused refresh token was detected and its session revoked"
+          runbook: "RUNBOOK.md#stolen-session-token"
