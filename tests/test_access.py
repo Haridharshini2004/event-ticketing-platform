@@ -78,3 +78,63 @@ def test_ledger_account_is_private(make_sale, client, auth):
     assert client.get(url).status_code == 401
     assert client.get(url, headers=auth(other.user.id)).status_code == 404
     assert client.get(url, headers=auth(sale.user.id)).json()["balance"] == "-10.00"
+
+
+def _make_role(self_assignable):
+    from src.account.models import Role
+    with SessionLocal() as db:
+        role = Role(name="x", code="X", self_assignable=self_assignable)
+        db.add(role)
+        db.commit()
+        return role.id
+
+
+def _make_admin(sale):
+    from src.account.models import User
+    with SessionLocal() as db:
+        db.get(User, sale.user.id).is_superuser = True
+        db.commit()
+
+
+def test_signup_only_accepts_self_assignable_roles(client):
+    body = {"username": "newbie", "email": "newbie@example.com",
+            "password": "password123", "confirm_password": "password123"}
+    assert client.post("/api/v1/account/users/",
+                       json={**body, "role_id": str(_make_role(False))}).status_code == 400
+    created = client.post("/api/v1/account/users/",
+                          json={**body, "role_id": str(_make_role(True))})
+    assert created.status_code == 201, created.text
+    assert created.json()["is_superuser"] is False
+
+
+def test_admin_only_endpoints(make_sale, client, auth):
+    user, admin = make_sale(stock=1), make_sale(stock=1)
+    _make_admin(admin)
+    role = {"name": "staff", "code": "STF"}
+    lookup = {"type": "t", "value": "v", "name": "n", "description": "",
+              "remark": ""}
+
+    for method, url, body in [
+        ("post", "/api/v1/account/roles/", role),
+        ("get", "/api/v1/account/users/", None),
+        ("post", "/api/v1/core/data_lookups", lookup),
+    ]:
+        assert client.request(method, url, json=body).status_code == 401
+        assert client.request(method, url, json=body,
+                              headers=auth(user.user.id)).status_code == 403
+        assert client.request(method, url, json=body,
+                              headers=auth(admin.user.id)).status_code == 200, url
+
+    assert client.get("/api/v1/core/data_lookups").status_code == 401
+    assert client.get(f"/api/v1/account/users/{admin.user.id}",
+                      headers=auth(user.user.id)).status_code == 404
+    assert client.get(f"/api/v1/account/users/{user.user.id}",
+                      headers=auth(user.user.id)).status_code == 200
+
+
+def test_event_reservations_visible_to_organizer_only(make_sale, client, auth):
+    organizer, buyer = make_sale(stock=2), make_sale(stock=1)
+    url = f"/api/v1/events/{organizer.event_id}/reservations"
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers=auth(buyer.user.id)).status_code == 404
+    assert client.get(url, headers=auth(organizer.user.id)).status_code == 200

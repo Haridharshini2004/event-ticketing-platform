@@ -11,6 +11,7 @@ from src.core.config import settings
 from src.account.models import Role, User
 from src.core.exceptions import (
     AuthenticationErrorException,
+    BadRequestException,
     InternalInvariantError,
     NotFoundException,
 )
@@ -68,11 +69,11 @@ class RoleService:
     def get_role(db: DbSession, role_id: uuid.UUID) -> RoleResponseSchema:
         try:
             role: Role | None = RoleRepository.get_role_by_id(db, role_id)
-            if not role:
-                raise NotFoundException("Role with the given id not found.")
-            return RoleResponseSchema.model_validate(role)
-        except Exception as e:
+        except SQLAlchemyError as e:
             raise InternalInvariantError(f"Error: {str(e)}")
+        if not role:
+            raise NotFoundException("Role with the given id not found.")
+        return RoleResponseSchema.model_validate(role)
 
     @staticmethod
     def update_role(
@@ -111,6 +112,12 @@ class UserService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Passwords do not match.",
             )
+
+        role: Role | None = RoleRepository.get_role_by_id(
+            db, validated_data.role_id)
+        if not role or not role.self_assignable:
+            raise BadRequestException(
+                "This role cannot be chosen at sign-up.")
 
         hashed_pass = UserService.get_password_hash(password)
 

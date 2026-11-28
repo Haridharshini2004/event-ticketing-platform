@@ -117,7 +117,11 @@ def create_reservations(
 def get_Reservations(
     db: DbSession,
     event_id: UUID,
+    current_user: CurrentUser,
 ) -> list[ReservationResponseSchema]:
+    """The event's organizer only (or an admin)."""
+    if not current_user.is_superuser:
+        EventService.get_owned_event(db, event_id, current_user.id)
     return ReservationService.get_reservations(db, event_id)
 
 

@@ -1,7 +1,7 @@
 import uuid
 from typing import List
 from fastapi import APIRouter, status
-from src.account.dependencies import CurrentUser
+from src.account.dependencies import CurrentUser, SuperUser
 
 from src.account.schemas import (
     UpdateUserSchema,
@@ -11,6 +11,7 @@ from src.account.schemas import (
 
 from src.account.services import UserService
 from src.core.db import DbSession
+from src.core.exceptions import NotFoundException
 
 router = APIRouter(prefix="/users", tags=["Account"])
 
@@ -20,7 +21,7 @@ router = APIRouter(prefix="/users", tags=["Account"])
     response_model=UserResponseSchema,
     status_code=status.HTTP_201_CREATED,
 )
-async def create_user(db: DbSession, user: UserSchema) -> UserResponseSchema:
+def create_user(db: DbSession, user: UserSchema) -> UserResponseSchema:
     """
     Create a new user.
     """
@@ -28,22 +29,22 @@ async def create_user(db: DbSession, user: UserSchema) -> UserResponseSchema:
 
 
 @router.get("/")
-async def get_users(db: DbSession) -> List[UserResponseSchema]:
+def get_users(db: DbSession, _: SuperUser) -> List[UserResponseSchema]:
     """
-    Get all users.
+    Get all users. Admin only.
     """
     return UserService.get_users(db)
 
 
 @router.get("/profile")
-async def get_current_user_profile(
+def get_current_user_profile(
     db: DbSession, current_user: CurrentUser
 ) -> UserResponseSchema:
     return current_user
 
 
 @router.patch("/profile/edit", response_model=UserResponseSchema)
-async def update_user(db: DbSession, current_user: CurrentUser, user: UpdateUserSchema):
+def update_user(db: DbSession, current_user: CurrentUser, user: UpdateUserSchema):
     """
     Update user profile.
     """
@@ -51,8 +52,12 @@ async def update_user(db: DbSession, current_user: CurrentUser, user: UpdateUser
 
 
 @router.get("/{user_id}", response_model=UserResponseSchema)
-async def get_user(db: DbSession, user_id: uuid.UUID) -> UserResponseSchema:
+def get_user(
+    db: DbSession, user_id: uuid.UUID, current_user: CurrentUser
+) -> UserResponseSchema:
     """
-    Get user by ID.
+    Get user by ID. Users see only themselves; admins see anyone.
     """
+    if user_id != current_user.id and not current_user.is_superuser:
+        raise NotFoundException("user with a given id not found.")
     return UserService.get_user(db, user_id)

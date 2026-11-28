@@ -16,6 +16,11 @@ class Role(AbstractBaseModel):
     name: Mapped[str] = mapped_column(String(50), nullable=False)
     code: Mapped[str] = mapped_column(String(50), nullable=False)
 
+    # Only these roles can be picked at sign-up; the rest are granted by an
+    # admin.
+    self_assignable: Mapped[bool] = mapped_column(
+        Boolean(), nullable=False, default=False, server_default="false")
+
     def __repr__(self) -> str:
         return f"{self.name}"
 

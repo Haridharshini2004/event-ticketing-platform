@@ -1,6 +1,7 @@
 from fastapi.routing import APIRouter
 from sqlalchemy import select
 
+from src.account.dependencies import CurrentUser, SuperUser
 from src.core.db import DbSession
 from src.core.models import DataLookup
 from src.core.schemas import DataLookupResponseSchema, DataLookupSchema
@@ -10,8 +11,8 @@ router = APIRouter()
 
 
 @router.post("/data_lookups")
-async def create_data_lookups(
-    db: DbSession, payload: DataLookupSchema
+def create_data_lookups(
+    db: DbSession, payload: DataLookupSchema, _: SuperUser
 ) -> DataLookupResponseSchema:
     serialized_data = payload.model_dump(exclude_unset=True)
 
@@ -27,7 +28,7 @@ async def create_data_lookups(
 
 
 @router.get("/data_lookups")
-async def get_data_lookups(db: DbSession) -> list[DataLookupResponseSchema]:
+def get_data_lookups(db: DbSession, _: CurrentUser) -> list[DataLookupResponseSchema]:
     result = db.scalars(
         select(DataLookup)
     ).all()

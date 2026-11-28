@@ -6,6 +6,7 @@ from src.core.schemas import BaseResponseSchema
 class BaseRoleSchema(BaseModel):
     name: str = Field(max_length=10)
     code: str = Field(max_length=10)
+    self_assignable: bool = False
 
     model_config: ConfigDict = {"from_attributes": True}
 
@@ -13,6 +14,7 @@ class BaseRoleSchema(BaseModel):
 class UpdateRoleSchema(BaseModel):
     name: str | None = None
     code: str | None = None
+    self_assignable: bool | None = None
 
 
 class RoleResponseSchema(BaseRoleSchema, BaseResponseSchema):
@@ -42,6 +44,7 @@ class UserSchema(BaseUserSchema):
 class UserResponseSchema(BaseUserSchema, BaseResponseSchema):
     role: BaseRoleSchema
     is_active: bool
+    is_superuser: bool
     is_profile_complete: bool
 
     model_config: ConfigDict = {"from_attributes": True}
