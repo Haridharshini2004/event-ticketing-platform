@@ -1,0 +1,341 @@
+# Architecture
+
+How the system works, why it is built this way, what happens when parts of
+it fail, and how it would scale. Every claim here is backed by code and, where
+it matters, a test (named in brackets).
+
+## 1. Requirements
+
+**Functional:** organizers create events and ticket types; buyers browse,
+hold seats, pay, and receive a QR entry pass; organizers see sales and check
+people in at the door; organizers get paid out; organizers' systems receive
+booking webhooks.
+
+**Non-functional, in priority order:**
+
+1. **Never oversell** a ticket type, under any concurrency.
+2. **Never charge twice** for one booking, under retries, double clicks, or a
+   browser and a webhook confirming the same payment.
+3. **Money is always accounted for:** every payment is in a balanced ledger;
+   money taken that can't become tickets is refunded.
+4. **Survive flash sales:** thousands of buyers arriving at once for a few
+   hundred seats.
+5. **Degrade, don't fail:** losing Redis should slow the site down, not take
+   it offline.
+
+Correctness wins over latency everywhere they conflict.
+
+## 2. System overview
+
+```mermaid
+flowchart LR
+    B[Browser<br/>React SPA] -->|HTTPS| C[Caddy<br/>TLS, static files, CSP]
+    C -->|/api| A[FastAPI<br/>N uvicorn workers]
+    A --> P[(PostgreSQL<br/>source of truth)]
+    A --> R[(Redis<br/>cache, counters,<br/>queue, idempotency,<br/>rate limits)]
+    A -->|orders, captures,<br/>refunds| RZ[Razorpay]
+    RZ -->|signed webhook| C
+    A -->|presigned URLs| S3[(S3<br/>event images)]
+    W[Celery worker] --> P
+    W -->|signed POST| O[Organizer webhook<br/>endpoints]
+    BT[Celery beat] -->|schedules| W
+    R ---|broker| W
+```
+
+| Component | Role | Why this choice |
+|---|---|---|
+| Caddy | TLS (auto Let's Encrypt), serves the SPA, proxies `/api`, security headers | One process, automatic certificates, one origin so no CORS |
+| FastAPI | Stateless API; JWT auth, so any worker or instance can serve any request | Typed request validation, OpenAPI docs for free |
+| PostgreSQL | Source of truth: users, events, stock, reservations, payments, ledger | Row locks and transactions are what make the guarantees hold |
+| Redis | Everything that is fast, shared and allowed to be lost | Atomic Lua scripts; sorted sets for the queue |
+| Celery + beat | Webhook delivery, queue admission, releasing expired holds, stock reconciliation | Retries with backoff, off the request path |
+
+## 3. Data model
+
+```mermaid
+erDiagram
+    USER ||--o{ EVENT : organizes
+    EVENT ||--o{ TICKET_TYPE : has
+    TICKET_TYPE ||--o{ RESERVATION : "held by"
+    USER ||--o{ RESERVATION : makes
+    RESERVATION ||--o{ TICKET : contains
+    RESERVATION ||--o| TRANSACTION : "paid by"
+    RESERVATION ||--o{ PAYMENT_ORDER : "Razorpay orders"
+    TRANSACTION ||--|{ LEDGER_ENTRY : "debit + credit"
+    LEDGER_ACCOUNT ||--o{ LEDGER_ENTRY : ""
+    EVENT ||--o{ WEBHOOK_DELIVERY : ""
+```
+
+- `ticket_types.remaining_tickets` is the authoritative stock count.
+- A reservation is `confirmed` (seats held for 15 minutes), then `completed`
+  (paid) or `canceled` (hold expired, seats returned).
+- `payment_orders` tracks each Razorpay order: `created → paid | refunded`.
+- Ledger entries are append-only and always written in balanced pairs.
+
+## 4. Key flows
+
+### 4.1 Reserving seats
+
+```mermaid
+sequenceDiagram
+    participant U as Buyer
+    participant A as API
+    participant R as Redis
+    participant P as Postgres
+    U->>A: POST /events/{id}/reservations<br/>Idempotency-Key: k
+    A->>R: rate limit (30/min per user)
+    A->>R: SET idem:{user}:{path}:k NX (claim)
+    alt key already completed
+        A-->>U: replay stored response
+    end
+    opt high-demand event
+        A->>R: consume queue admission (one per user)
+    end
+    A->>P: BEGIN; INSERT reservation
+    alt STOCK_STRATEGY = db_lock
+        A->>P: SELECT ... FOR NO KEY UPDATE (ticket type)
+        A->>P: check remaining, INSERT tickets, UPDATE remaining
+    else STOCK_STRATEGY = redis_atomic
+        A->>R: Lua: if stock >= n then DECRBY
+        A->>P: INSERT tickets; UPDATE ... WHERE remaining >= n
+    end
+    A->>P: COMMIT
+    A->>R: bump cache version; store response under k
+    A-->>U: reservation (expires in 15 min)
+```
+
+### 4.2 Paying with Razorpay
+
+```mermaid
+sequenceDiagram
+    participant U as Browser
+    participant A as API
+    participant RZ as Razorpay
+    U->>A: POST .../razorpay/order
+    A->>A: lock reservation, price it on the server
+    A->>RZ: create order (amount in paise)
+    A-->>U: order_id, amount, key_id
+    U->>RZ: Checkout (card details never reach us)
+    RZ-->>U: payment_id + signature
+    par browser path
+        U->>A: POST .../razorpay/verify
+        A->>A: verify HMAC(order|payment, key_secret)
+        A->>RZ: fetch payment (capture if only authorized)
+        A->>A: settle(order, payment)
+    and server path (browser may have closed)
+        RZ->>A: webhook payment.captured, HMAC(body)
+        A->>A: settle(order, payment)
+    end
+```
+
+`settle` locks the **order row, then the reservation row**, in that order on
+every path, so the browser and the webhook can't deadlock, and only one of them
+fulfils. If the payment can't become tickets (hold expired, already paid,
+price changed), it is **refunded**, never kept.
+[test_verify_and_webhook_racing_fulfil_once,
+test_payment_after_expiry_is_refunded_not_kept]
+
+### 4.3 Entry at the door
+
+The QR code holds `TKT1.<reservation id>.<HMAC>`. The organizer's scanner
+posts it to `/events/{id}/checkin`: the signature is checked (forged codes
+are rejected without a database read), then the reservation row is locked
+and `checked_in_at` is set once. Two gates scanning the same pass at the
+same moment admit it once. [test_two_gates_scanning_the_same_pass_admit_it_once]
+
+### 4.4 Background work (Celery beat)
+
+| Every | Task | Why |
+|---|---|---|
+| 5 s | Admit the next 50 users from each waiting queue | Smooths flash-sale spikes into a rate the DB handles |
+| 30 s | Reconcile Redis stock counters with Postgres | Corrects drift (e.g. a counter decremented just before Redis failed) |
+| 60 s | Release expired holds back to stock | Seats held by people who never paid return to sale |
+| 60 s | Sweep pending webhooks | Re-enqueues deliveries a crashed worker dropped |
+
+## 5. Correctness guarantees
+
+| Guarantee | Mechanism | Backstop |
+|---|---|---|
+| No overselling | `db_lock`: row lock on the ticket type. `redis_atomic`: Lua check-and-decrement | `UPDATE ... WHERE remaining_tickets >= n` in the same transaction |
+| No double booking from retries | `Idempotency-Key`, scoped per user and endpoint, replays the first response | — |
+| No double charge | Reservation row lock; status check inside the lock | Razorpay: order row lock; extra captured payments are refunded |
+| Price can't be tampered with | Server computes `price × quantity`; client amount must match | Razorpay order amount set by the server |
+| Ledger balances | Debit and credit written in the purchase's own transaction | Payouts are idempotent per transaction |
+| Webhooks not lost | Delivery row written in the booking transaction (outbox) | Sweeper re-enqueues; receivers dedupe on `X-Delivery-ID` |
+| Cache never serves pre-write data after a write | Versioned keys: a write bumps the version after commit | TTL 300 s |
+
+Proven under load: 500 concurrent buyers for 50 seats, both strategies, zero
+oversells, one payment per ticket, balanced ledger
+([loadtests/](../loadtests/)).
+
+## 6. Security model
+
+**Authentication**
+- bcrypt password hashes; JWT (HS256), 30-minute expiry.
+- Every token carries the user's `token_version`. "Log out everywhere" and
+  password changes increment it, which revokes every existing token at once.
+  This fixes the usual weakness of stateless JWTs. [test_logout_everywhere_revokes_existing_tokens]
+- Deactivated users can't log in, and their existing tokens stop working.
+- Login failures return the same message whether or not the email exists.
+
+**Authorization**
+- Ownership checks on every organizer resource. Non-owners get **404, not
+  403**, so whether an event belongs to someone else can't be probed.
+- Admin-only endpoints (roles, lookups, user list). There is no API that grants
+  admin: it's a server-side script.
+- Sign-up can only pick roles marked self-assignable.
+
+**Abuse protection (Redis, shared across all workers)**
+
+| Endpoint | Limit | Keyed by |
+|---|---|---|
+| Login | 20/min | IP |
+| Login failures | 5 per 15 min, then locked | account (so rotating IPs doesn't help) |
+| Sign-up | 10/hour | IP |
+| Reserve | 30/min | user (an office behind one NAT can still buy) |
+| Pay / Razorpay order / verify | 20/min | user |
+| Check-in | 300/min | organizer |
+
+Over the limit returns `429` with `Retry-After`. [test_login_locks_account_after_repeated_failures]
+
+**Input and payments**
+- Pydantic validation on every input: lengths, positive quantities, prices
+  with 2 decimal places, end after start. Ticket types can't exceed event
+  capacity, and totals can't drop below seats already sold.
+- Razorpay: Checkout signature verified with constant-time compare, payment
+  re-fetched from Razorpay, webhook body HMAC-verified.
+- Organizer webhook URLs are resolved and rejected if they point at private
+  or metadata addresses (SSRF).
+- LIKE wildcards in search are escaped.
+
+**Platform**
+- The app **refuses to start in production** with a short `SECRET_KEY`, the
+  fake payment provider (unless explicitly allowed for a demo), SSRF
+  protection off, or rate limiting off. Validation errors never print secret
+  values.
+- Caddy: HTTPS with HSTS, CSP (scripts only from this site and Razorpay),
+  `X-Frame-Options: DENY`, `nosniff`, a body size cap; `/metrics` and
+  `/health` aren't routed publicly.
+- Containers run as non-root; the database and S3 bucket aren't publicly
+  reachable; S3 access uses the EC2 instance role, so no keys are stored.
+- CI runs pip-audit, npm audit and Bandit on every push.
+
+**Known gaps, deliberately out of scope:** no MFA; the token lives in
+`localStorage` (CSP limits the XSS risk; an httpOnly cookie plus CSRF token
+would be the next step); no refresh tokens (30-minute sessions instead);
+no WAF.
+
+## 7. Failure modes
+
+| Failure | What happens | Why that's the right call |
+|---|---|---|
+| **Redis down** | Pages read straight from Postgres; login works (limiter fails open); `redis_atomic` bookings fall back to the row lock; idempotent writes and the waiting queue return `503 Retry-After` | Availability where it's safe, fail closed where a duplicate could cost money. [test_reads_and_logins_survive_redis_outage, test_redis_atomic_falls_back_to_row_lock_when_redis_is_down, test_idempotent_writes_fail_closed_with_503] |
+| Postgres down | `/health/ready` returns 503; requests fail | Nothing can be sold safely without the source of truth |
+| API worker crashes mid-booking | Transaction rolls back; the idempotency claim stays "in progress" until its TTL | No half-written booking; the client retries with a new key |
+| API crashes after Razorpay captured money | Razorpay's signed webhook settles the order later | The browser isn't required for correctness |
+| Razorpay API unreachable during a refund | Settle rolls back; the webhook returns 500; Razorpay retries | The refund is retried rather than lost |
+| Duplicate Razorpay webhooks | Order lock + status make settle idempotent; refunds check status first | At-least-once delivery is the norm |
+| Celery worker down | Webhooks queue in the outbox table; holds aren't released until it's back | Bookings and payments don't depend on it |
+| Organizer's webhook endpoint down | 6 attempts with exponential backoff (10 s, 20 s, 40 s, ...) | Their outage doesn't affect us |
+| Redis counter drifts from Postgres | Postgres `WHERE remaining >= n` rejects the oversell; reconciliation fixes the counter within 30 s | Redis is an accelerator, never the authority |
+
+## 8. Observability
+
+- **Logs:** JSON, one access line per request, and a `request_id` that
+  follows the request into the Celery tasks it enqueues (`X-Request-ID`).
+- **Metrics** (`/metrics`, Prometheus, aggregated across workers):
+  `http_requests_total` and `http_request_duration_seconds` by route
+  *template* (bounded cardinality); `tickets_reserved_total`,
+  `reservations_sold_out_total`, `payments_total{outcome}`,
+  `checkins_total{outcome}`, `rate_limited_total{scope}`,
+  `redis_degraded_total{component}`.
+- **Health:** `/health/live` (restart if failing) and `/health/ready`
+  (Postgres and Redis; stop routing if failing).
+- **Alerts worth having:** p95 reserve latency > 1 s;
+  `payments_total{outcome="refunded"}` rising (holds expiring mid-checkout);
+  any `redis_degraded_total`; 5xx rate > 1%; `rate_limited_total{scope="login_fail"}`
+  spikes (credential stuffing).
+
+## 9. Scaling
+
+**Measured today** (one machine, 4 workers, API, database and load generator
+together): 221-273 req/s with `db_lock` and 287-316 req/s with
+`redis_atomic`, with zero errors, for 500 buyers competing for 50 seats.
+Median reserve latency is ~0.8 s and ~0.57 s respectively, measured with rate
+limiting and metrics on.
+
+**The first bottleneck is the hot row.** Every buyer of a popular ticket
+type wants the same `ticket_types` row lock, so `db_lock` throughput for one
+ticket type is bounded by how fast Postgres can hand that lock around.
+`redis_atomic` moves the contention to a single Redis Lua call (microseconds)
+and rejects sold-out requests without touching Postgres at all.
+
+| Load | What breaks | Change |
+|---|---|---|
+| ~10× | Hot-row lock waits; DB connections (workers × pool) | Switch busy events to `redis_atomic`; mark them `high_demand` so the queue meters admission; PgBouncer in front of Postgres |
+| ~10× reads | Browse traffic | Already cached; add a CDN for the SPA and cacheable GETs |
+| ~100× | One API instance | Run N instances behind a load balancer: the API is stateless (JWT, shared Redis), so it scales horizontally as is |
+| ~100× | Single Postgres | Read replicas for browse and analytics; the booking path stays on the primary |
+| ~100× | Single Redis | Redis Cluster; keys are already per event or ticket type, so they shard naturally |
+| Beyond | One database for everything | Partition by event: a flash sale only ever touches one event's rows |
+| Ledger growth | Table size | Append-only, so partition by month and archive old partitions |
+
+Paging uses `limit`/`offset` with a stable sort. Past roughly 10k rows, keyset
+pagination on `(start_time, id)` would avoid deep offset scans.
+
+## 10. Trade-offs and alternatives considered
+
+| Decision | Alternative | Why this way |
+|---|---|---|
+| Pessimistic row lock (`db_lock`) | Optimistic locking (version column + retry) | Under contention, optimistic locking turns into retry storms: most buyers fail and retry. A lock queues them instead. |
+| Redis counter with a DB backstop | Redis as the only stock record | Redis can lose writes; the DB constraint makes oversell impossible even then |
+| Versioned cache keys | Delete on write | Delete-on-write has a race: a slow reader can repopulate stale data right after the delete |
+| Seat hold (reserve, then pay) | Pay first | Without a hold, people pay and then find the seats gone; a 15-minute hold is the industry norm |
+| Fixed-window rate limits | Sliding log or token bucket | Up to 2× burst at window edges is acceptable for abuse protection; one atomic INCR per request |
+| Webhook outbox table | Publish to the queue inside the request | The delivery is written in the booking transaction, so a queue outage can't lose it |
+| JWT with a version claim | Server-side sessions | Stateless scaling, while still allowing revocation (one indexed read per request, which already happens to load the user) |
+| Fail open (cache, limiter), fail closed (idempotency) | One policy everywhere | The cost of failing differs: a slow page vs a duplicate charge |
+| Monolith with modules | Microservices | One team, one deploy; the module boundaries (`event`, `payment`, `ledger`, `webhook`) are where it would split later |
+
+## 11. Interview questions this design answers
+
+**How do you stop two people buying the last ticket?** Both transactions
+need the ticket type's row lock (`FOR NO KEY UPDATE`). The second waits, then
+sees `remaining = 0` and gets 409. With `redis_atomic`, a Lua script
+check-and-decrements atomically; Postgres's `WHERE remaining >= n` is the
+backstop.
+
+**Why `FOR NO KEY UPDATE`, not `FOR UPDATE`?** Inserting a reservation takes
+a key-share lock on the referenced ticket type row. `FOR UPDATE` conflicts
+with that and deadlocked under the load test; `FOR NO KEY UPDATE` doesn't.
+
+**A user double-clicks Pay. What happens?** The same `Idempotency-Key` makes
+the second request replay the first response. Even with a different key, the
+reservation row lock plus status check rejects a second payment.
+
+**Payment succeeds, but the browser crashes before telling you.** Razorpay's
+signed `payment.captured` webhook settles it. Both paths call the same
+idempotent `settle`.
+
+**The hold expired while the user was paying.** The payment is captured but
+can't be fulfilled, so `settle` refunds it automatically and the metric
+records a refund.
+
+**Redis goes down mid-sale.** See section 7: reads and logins continue,
+bookings fall back to row locks, idempotent writes return 503 until Redis is
+back.
+
+**How do you invalidate a JWT?** Bump `users.token_version`; every token
+carrying the old version is rejected on its next request.
+
+**How would you handle 100× traffic?** See section 9: the waiting queue first
+(admission control), then `redis_atomic`, PgBouncer, horizontal API
+instances, read replicas, and partitioning by event.
+
+**What did load testing teach you?** It found a connection-pool deadlock the
+unit tests couldn't. Auth dependencies held a DB connection while waiting for
+a worker thread; at 500 users the pool starved and 20% of requests timed out.
+The fix was releasing the connection before the thread hop.
+
+**Why 404 instead of 403 for other people's events?** A 403 confirms the
+resource exists. 404 reveals nothing.

@@ -27,6 +27,8 @@ An event ticketing platform built to stay correct under flash-sale traffic: no o
 | **QR entry pass** | **Organizer dashboard** | **Mobile** |
 | ![Ticket QR](docs/screenshots/ticket-qr.png) | ![Organizer dashboard](docs/screenshots/organizer-dashboard.png) | ![Mobile](docs/screenshots/mobile.png) |
 
+**Design doc:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) covers the requirements, request flows (with sequence diagrams), correctness guarantees, the security model, failure modes, scaling to 100×, and the trade-offs behind each decision.
+
 **What this fork adds** to the original CRUD app (see the commit history):
 
 - Two interchangeable anti-overselling strategies (Postgres row locks, Redis Lua atomic counters), compared under a 500-buyer Locust load test
@@ -39,6 +41,9 @@ An event ticketing platform built to stay correct under flash-sale traffic: no o
 - HMAC-signed QR entry passes with single-use check-in (two gates scanning one pass admit it once)
 - React + TypeScript frontend: browsing, seat holds with a countdown, Razorpay or demo checkout, QR tickets, and an organizer dashboard with analytics and door check-in
 - Browser end-to-end test of the whole journey in CI, alongside the backend tests
+- Security hardening: Redis rate limits with per-account login lockout, revocable JWTs (log out everywhere, password change), strict input validation, production config guards, CSP and security headers, and dependency and code scanning in CI (pip-audit, npm audit, Bandit)
+- Resilience: with Redis down, pages and logins keep working, bookings fall back to Postgres row locks, and writes that can't be made safe return `503 Retry-After`, each covered by a test
+- Observability: Prometheus metrics (HTTP by route template, tickets, payments, check-ins, rate limits, Redis fallbacks) and liveness/readiness health checks
 - AWS deployment as code: Terraform for EC2, RDS, S3, optional ElastiCache and a budget alert; Caddy for HTTPS
 - A connection-pool deadlock found by the load test and fixed (commit "Add Locust load test")
 
@@ -258,8 +263,10 @@ The script recreates the app containers, runs Locust, then checks the database. 
 
 | Strategy | Failed requests | Reserve median | Reserve max | Requests/s | Sold / stock |
 |----------|-----------------|----------------|-------------|------------|--------------|
-| `db_lock` | 0 | 1200 ms | ~2.1 s | 221-227 | 50 / 50 |
-| `redis_atomic` | 0 | ~600 ms | ~1.1 s | 292-295 | 50 / 50 |
+| `db_lock` | 0 | ~780-1200 ms | ~1.5-2.1 s | 221-273 | 50 / 50 |
+| `redis_atomic` | 0 | ~570-600 ms | ~1.0-1.1 s | 287-316 | 50 / 50 |
+
+The upper throughput figures are from the latest run, after the upgrade to FastAPI 0.165 / Starlette 1.10 and with rate limiting and metrics enabled. Those features add no measurable cost.
 
 If port 6379 is taken, set `REDIS_HOST_PORT`.
 

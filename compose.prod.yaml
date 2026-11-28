@@ -26,12 +26,23 @@ services:
       - caddy_data:/data   # certificates; losing it means re-issuing
       - caddy_config:/config
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
   api:
     <<: *app
     expose:
       - "8000"
+    environment:
+      # Workers share metrics through files here; cleared at each start.
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus
+    healthcheck:
+      # Liveness only: a Redis blip shouldn't get the API restarted.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 
   celery_worker:
     <<: *app

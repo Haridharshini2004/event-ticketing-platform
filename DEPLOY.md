@@ -78,7 +78,10 @@ In the Razorpay dashboard, in Test Mode first:
    (`openssl rand -hex 32`). Put the same secret in `RAZORPAY_WEBHOOK_SECRET`.
 
 The app refuses to start with `PAYMENT_PROVIDER=razorpay` if any of the three
-is missing. Switch to live keys only after a test-mode purchase and a refund
+is missing. With `ENVIRONMENT=production` it also refuses a short `SECRET_KEY`
+or `PAYMENT_PROVIDER=fake`. For a public demo without a gateway, set
+`PAYMENT_PROVIDER=fake` and `ALLOW_FAKE_PAYMENTS=true`. Anyone can then
+"buy" tickets for free, so do that only on a demo. Switch to live keys only after a test-mode purchase and a refund
 (for example by paying for an expired reservation) both work end to end.
 
 ## 5. Migrate and start
@@ -108,7 +111,7 @@ For a demo with sample events (only with `PAYMENT_PROVIDER=fake`, since it
 records payments directly):
 
 ```bash
-docker compose run --rm -e PAYMENT_PROVIDER=fake api python -m scripts.seed_demo
+docker compose run --rm -e PAYMENT_PROVIDER=fake -e ALLOW_FAKE_PAYMENTS=true api python -m scripts.seed_demo
 ```
 
 Create your account on the site, then make it an admin:

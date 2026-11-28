@@ -178,6 +178,26 @@ jobs:
             api.log
             web.log
 
+  # Fails the build on known-vulnerable dependencies or risky code patterns.
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pip-audit==2.7.3 bandit==1.8.0
+      - name: Python dependencies (pip-audit)
+        run: pip-audit -r requirements/prod.txt -r requirements/dev.txt --progress-spinner off
+      - name: Python code (Bandit, medium and high severity)
+        run: bandit -r src scripts -ll
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Frontend dependencies (npm audit)
+        working-directory: frontend
+        run: npm audit --audit-level=moderate
+
   terraform:
     runs-on: ubuntu-latest
     defaults:
