@@ -98,7 +98,7 @@ def _make_admin(sale):
 
 def test_signup_only_accepts_self_assignable_roles(client):
     body = {"username": "newbie", "email": "newbie@example.com",
-            "password": "password123", "confirm_password": "password123"}
+            "password": "long enough phrase", "confirm_password": "long enough phrase"}
     assert client.post("/api/v1/account/users/",
                        json={**body, "role_id": str(_make_role(False))}).status_code == 400
     created = client.post("/api/v1/account/users/",
@@ -143,7 +143,7 @@ def test_event_reservations_visible_to_organizer_only(make_sale, client, auth):
 def test_signup_validates_username_and_duplicates(client):
     role_id = str(_make_role(True))
     body = {"username": "dupe", "email": "dupe@example.com", "role_id": role_id,
-            "password": "password123", "confirm_password": "password123"}
+            "password": "long enough phrase", "confirm_password": "long enough phrase"}
     assert client.post("/api/v1/account/users/",
                        json={**body, "username": "waytoolongname"}).status_code == 422
     assert client.post("/api/v1/account/users/", json=body).status_code == 201

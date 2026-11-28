@@ -72,6 +72,13 @@ class Settings(BaseSettings):
 
     RATE_LIMIT_ENABLED: bool = True
 
+    # Browser sessions: a short access token in memory plus a rotating
+    # refresh token in an httpOnly cookie.
+    REFRESH_TOKEN_DAYS: int = 14
+    PASSWORD_RESET_MINUTES: int = 30
+    # Used to build links in emails (password reset).
+    FRONTEND_URL: str = "http://localhost:5173"
+
     # fake: POST /reservations/{id}/payments completes instantly with no
     # gateway (dev, tests, load tests). razorpay: real orders, checkout and
     # signed webhooks; the fake endpoint is then refused.
@@ -105,6 +112,8 @@ class Settings(BaseSettings):
                             "or set ALLOW_FAKE_PAYMENTS=true for a demo")
         if not self.RATE_LIMIT_ENABLED:
             problems.append("RATE_LIMIT_ENABLED must be true")
+        if not self.FRONTEND_URL.startswith("https://"):
+            problems.append("FRONTEND_URL must be https:// (reset links carry tokens)")
         if problems:
             raise ValueError("Unsafe production settings: " + "; ".join(problems))
         return self

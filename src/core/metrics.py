@@ -43,3 +43,5 @@ def render() -> bytes:
         multiprocess.MultiProcessCollector(registry)
         return generate_latest(registry)
     return generate_latest(REGISTRY)
+AUTH_EVENTS = Counter(
+    "auth_events_total", "Sign-ins, refreshes, resets and detected token reuse", ["event"])

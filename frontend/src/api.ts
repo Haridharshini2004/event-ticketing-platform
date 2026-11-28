@@ -1,24 +1,26 @@
 import type {
   Analytics, CheckIn, CheckoutSummary, EventItem, EventReservation, MyReservation,
-  PaymentConfig, Payout, QueueStatus, RazorpayOrder, Reservation, Role, TicketType, User,
+  PaymentConfig, Payout, QueueStatus, RazorpayOrder, Reservation, Role, Session, TicketType, User,
 } from "./types";
 
 const BASE = "/api/v1";
-const TOKEN_KEY = "tf_token";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-export const token = {
-  get: (): string | null => { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } },
-  set: (value: string) => { try { localStorage.setItem(TOKEN_KEY, value); } catch { /* private mode */ } },
-  clear: () => { try { localStorage.removeItem(TOKEN_KEY); } catch { /* private mode */ } },
+// The access token lives only in memory: a script injected into the page
+// can't lift it from storage, and it expires within minutes. The long-lived
+// credential is the refresh cookie, which JavaScript can't read at all.
+let accessToken: string | null = null;
+export const session = {
+  set: (value: string | null) => { accessToken = value; },
+  has: () => accessToken !== null,
 };
 
-// Lets the auth provider log out when the server rejects the token.
-let onUnauthorized: () => void = () => {};
-export const setUnauthorizedHandler = (fn: () => void) => { onUnauthorized = fn; };
+// Lets the auth provider react when the session is truly over.
+let onSessionEnded: () => void = () => {};
+export const setSessionEndedHandler = (fn: () => void) => { onSessionEnded = fn; };
 
 /** FastAPI errors are {detail: string} or, for validation, {detail: [{msg, loc}]}. */
 function errorMessage(body: unknown, fallback: string): string {
@@ -33,12 +35,55 @@ function errorMessage(body: unknown, fallback: string): string {
   return fallback;
 }
 
+async function failure(res: Response): Promise<ApiError> {
+  const data = await res.json().catch(() => null);
+  if (res.status === 429) {
+    const wait = res.headers.get("Retry-After");
+    return new ApiError(429, `${errorMessage(data, "Too many requests.")}${wait ? ` Try again in ${wait}s.` : ""}`);
+  }
+  return new ApiError(res.status, errorMessage(data, `Request failed (${res.status})`));
+}
+
+export interface WebToken { access_token: string; expires_in: number; user: User }
+
+// One refresh at a time, per tab and across tabs: the server rotates the
+// refresh token on every use, so parallel refreshes would race. The Web
+// Locks API serializes tabs; the shared promise serializes this tab.
+let refreshing: Promise<WebToken | null> | null = null;
+
+async function doRefresh(): Promise<WebToken | null> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetch(`${BASE}/auth/refresh`, { method: "POST", headers: { "X-Requested-With": "fetch" } })
+      .catch(() => null);
+    if (!res) return null;
+    if (res.ok) {
+      const data = (await res.json()) as WebToken;
+      accessToken = data.access_token;
+      return data;
+    }
+    const detail = ((await res.json().catch(() => ({}))) as { detail?: string }).detail ?? "";
+    // Another tab rotated the cookie a moment ago; the browser has the new
+    // one now, so a second try succeeds.
+    if (!detail.includes("retry")) break;
+  }
+  accessToken = null;
+  return null;
+}
+
+/** Exchanges the refresh cookie for a new access token; null if signed out. */
+export function refreshSession(): Promise<WebToken | null> {
+  refreshing ??= (navigator.locks
+    ? navigator.locks.request("tf-refresh", doRefresh)
+    : doRefresh()
+  ).finally(() => { refreshing = null; });
+  return refreshing;
+}
+
 interface Options { method?: string; body?: unknown; form?: URLSearchParams | FormData; idempotencyKey?: string; raw?: boolean }
 
-async function request<T>(path: string, opts: Options = {}): Promise<T> {
-  const headers: Record<string, string> = {};
-  const auth = token.get();
-  if (auth) headers.Authorization = `Bearer ${auth}`;
+async function request<T>(path: string, opts: Options = {}, retried = false): Promise<T> {
+  const headers: Record<string, string> = { "X-Requested-With": "fetch" };
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
   let body: BodyInit | undefined;
   if (opts.form) body = opts.form;
@@ -50,15 +95,13 @@ async function request<T>(path: string, opts: Options = {}): Promise<T> {
   } catch {
     throw new ApiError(0, "Can't reach the server. Is the API running?");
   }
-  if (res.status === 401 && auth) onUnauthorized();
-  if (!res.ok) {
-    const data = await res.json().catch(() => null);
-    if (res.status === 429) {
-      const wait = res.headers.get("Retry-After");
-      throw new ApiError(429, `${errorMessage(data, "Too many requests.")}${wait ? ` Try again in ${wait}s.` : ""}`);
-    }
-    throw new ApiError(res.status, errorMessage(data, `Request failed (${res.status})`));
+  // Access token expired mid-session: refresh silently and retry once. The
+  // Idempotency-Key is reused, so a retried booking can't happen twice.
+  if (res.status === 401 && accessToken && !retried && !path.startsWith("/auth/")) {
+    if (await refreshSession()) return request<T>(path, opts, true);
+    onSessionEnded();
   }
+  if (!res.ok) throw await failure(res);
   if (opts.raw) return (await res.blob()) as T;
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -66,9 +109,14 @@ async function request<T>(path: string, opts: Options = {}): Promise<T> {
 
 export const api = {
   login: (email: string, password: string) =>
-    request<{ access_token: string }>("/auth/token", {
-      method: "POST", form: new URLSearchParams({ username: email, password }),
-    }),
+    request<WebToken>("/auth/login", { method: "POST", body: { email, password } }),
+  logout: () => request<void>("/auth/logout", { method: "POST" }),
+  sessions: () => request<Session[]>("/auth/sessions"),
+  revokeSession: (id: string) => request<void>(`/auth/sessions/${id}`, { method: "DELETE" }),
+  requestPasswordReset: (email: string) =>
+    request<{ detail: string }>("/auth/password-reset/request", { method: "POST", body: { email } }),
+  resetPassword: (token: string, new_password: string) =>
+    request<void>("/auth/password-reset/confirm", { method: "POST", body: { token, new_password } }),
   me: () => request<User>("/account/users/profile"),
   logoutEverywhere: () => request<void>("/auth/logout-all", { method: "POST" }),
   changePassword: (current_password: string, new_password: string) =>

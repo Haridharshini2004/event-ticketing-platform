@@ -1,12 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, setUnauthorizedHandler, token } from "./api";
+import { api, refreshSession, session, setSessionEndedHandler } from "./api";
 import type { User } from "./types";
 
 interface AuthState {
   user: User | null;
   loading: boolean;
+  /** Set when the session ended on its own (expired, revoked elsewhere). */
+  notice: string | null;
   login: (email: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
+  /** Clears local state without a server call (after "sign out everywhere"). */
+  forget: (notice?: string) => void;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -14,22 +18,32 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  const logout = useCallback(() => { token.clear(); setUser(null); }, []);
+  const forget = useCallback((message?: string) => {
+    session.set(null);
+    setUser(null);
+    setNotice(message ?? null);
+  }, []);
 
   useEffect(() => {
-    setUnauthorizedHandler(logout);
-    if (!token.get()) { setLoading(false); return; }
-    api.me().then(setUser).catch(logout).finally(() => setLoading(false));
-  }, [logout]);
+    setSessionEndedHandler(() => forget("Your session ended. Please sign in again."));
+    // Restore the session from the httpOnly refresh cookie on page load.
+    refreshSession().then((data) => setUser(data?.user ?? null)).finally(() => setLoading(false));
+  }, [forget]);
 
   const login = async (email: string, password: string) => {
-    const { access_token } = await api.login(email, password);
-    token.set(access_token);
-    setUser(await api.me());
+    const data = await api.login(email, password);
+    session.set(data.access_token);
+    setUser(data.user);
+    setNotice(null);
   };
 
-  return <AuthContext.Provider value={{ user, loading, login, logout }}>{children}</AuthContext.Provider>;
+  const logout = async () => {
+    try { await api.logout(); } finally { forget(); }
+  };
+
+  return <AuthContext.Provider value={{ user, loading, notice, login, logout, forget }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthState {

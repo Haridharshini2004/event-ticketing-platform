@@ -171,11 +171,37 @@ oversells, one payment per ticket, balanced ledger
 ## 6. Security model
 
 **Authentication**
-- bcrypt password hashes; JWT (HS256), 30-minute expiry.
-- Every token carries the user's `token_version`. "Log out everywhere" and
-  password changes increment it, which revokes every existing token at once.
-  This fixes the usual weakness of stateless JWTs. [test_logout_everywhere_revokes_existing_tokens]
-- Deactivated users can't log in, and their existing tokens stop working.
+- Passwords: bcrypt. The policy follows NIST 800-63B: at least 8 characters,
+  common and leaked-style passwords rejected, no username or email inside, a
+  72-byte cap (bcrypt silently ignores anything longer), and passphrases
+  encouraged rather than "one symbol, one digit" rules.
+- **Web sessions use two tokens.** A short-lived JWT access token lives only in
+  JavaScript memory, never in `localStorage`, so an injected script can't lift a
+  stored credential. A refresh token sits in an **httpOnly, SameSite=Strict
+  cookie scoped to `/api/v1/auth`**, which JavaScript can't read and other
+  sites can't make the browser send. On page load the app restores the session
+  from the cookie, and on a 401 it refreshes once and retries.
+- **Refresh tokens rotate, with reuse detection.** Every refresh issues a new
+  token and retires the old one. Presenting a retired token means it was
+  copied, so the whole session family is revoked: a stolen refresh token
+  works at most until the real user's next refresh. Two tabs refreshing at the
+  same moment is not theft: a 10-second grace window tells the late tab to
+  retry, and the Web Locks API serializes refreshes across tabs.
+  [test_refresh_rotates_and_reuse_revokes_the_whole_session,
+  test_concurrent_refresh_from_two_tabs_is_not_treated_as_theft]
+- Tokens are stored only as SHA-256 hashes, so a database leak doesn't expose
+  live sessions or reset links.
+- Users see each signed-in device and can sign one out or all of them. "Sign out
+  everywhere", password changes and password resets also bump
+  `token_version`, which kills outstanding access tokens immediately.
+- **Password reset:** the same response whether or not the email exists (no
+  account enumeration), 256-bit single-use tokens that expire in 30 minutes,
+  a new request voids older links, a successful reset signs out every device,
+  and requests are rate limited per IP and, silently, per email (no email
+  bombing).
+- Cookie endpoints also require an `X-Requested-With` header: defence in
+  depth against CSRF on top of SameSite.
+- Deactivated users can't sign in, and their existing tokens stop working.
 - Login failures return the same message whether or not the email exists.
 
 **Authorization**
@@ -220,10 +246,9 @@ Over the limit returns `429` with `Retry-After`. [test_login_locks_account_after
   reachable; S3 access uses the EC2 instance role, so no keys are stored.
 - CI runs pip-audit, npm audit and Bandit on every push.
 
-**Known gaps, deliberately out of scope:** no MFA; the token lives in
-`localStorage` (CSP limits the XSS risk; an httpOnly cookie plus CSRF token
-would be the next step); no refresh tokens (30-minute sessions instead);
-no WAF.
+**Known gaps, deliberately out of scope:** no MFA (TOTP would be next); no
+email verification at sign-up; leaked-password checks use a local list rather
+than the Have I Been Pwned API; no WAF.
 
 ## 7. Failure modes
 
@@ -327,6 +352,16 @@ back.
 
 **How do you invalidate a JWT?** Bump `users.token_version`; every token
 carrying the old version is rejected on its next request.
+
+**Where do you keep tokens in the browser, and why?** The access token stays in
+memory (short-lived, invisible to storage-reading scripts). The refresh token
+is in an httpOnly, SameSite=Strict cookie scoped to the auth path. XSS can't
+read it, CSRF can't send it, and it rotates on every use with reuse detection.
+
+**Someone steals a refresh token. What happens?** The first time either party
+uses a token the other already rotated, the server sees a retired token and
+revokes that whole session family. The attacker gets at most one refresh
+before being locked out, and the user just signs in again.
 
 **How would you handle 100× traffic?** See section 9: the waiting queue first
 (admission control), then `redis_atomic`, PgBouncer, horizontal API

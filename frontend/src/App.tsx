@@ -10,6 +10,9 @@ import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import Organizer from "./pages/Organizer";
 import OrganizerEvent from "./pages/OrganizerEvent";
+import Account from "./pages/Account";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
 import { Empty } from "./components/ui";
 
 export default function App() {
@@ -22,6 +25,9 @@ export default function App() {
             <Route path="events/:id" element={<EventDetail />} />
             <Route path="login" element={<Login />} />
             <Route path="signup" element={<Signup />} />
+            <Route path="forgot-password" element={<ForgotPassword />} />
+            <Route path="reset-password" element={<ResetPassword />} />
+            <Route path="account" element={<RequireAuth><Account /></RequireAuth>} />
             <Route path="checkout/:id" element={<RequireAuth><Checkout /></RequireAuth>} />
             <Route path="tickets" element={<RequireAuth><MyTickets /></RequireAuth>} />
             <Route path="organizer" element={<RequireAuth organizer><Organizer /></RequireAuth>} />

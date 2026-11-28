@@ -37,8 +37,10 @@ class UserSchema(BaseUserSchema):
     # Matches the users.username column; longer values used to 500.
     username: str = Field(min_length=3, max_length=10, pattern=r"^[A-Za-z0-9_]+$")
     role_id: uuid.UUID
-    password: str = Field(..., min_length=8, max_length=100)
-    confirm_password: str = Field(..., min_length=8, max_length=100)
+    # Length and strength are checked by src/auth/password_policy.py, which
+    # gives clearer messages than a schema constraint.
+    password: str = Field(..., max_length=200)
+    confirm_password: str = Field(..., max_length=200)
 
     model_config: ConfigDict = {"from_attributes": True}
 
@@ -54,5 +56,5 @@ class UserResponseSchema(BaseUserSchema, BaseResponseSchema):
 
 
 class ChangePasswordSchema(BaseModel):
-    current_password: str = Field(max_length=100)
-    new_password: str = Field(min_length=8, max_length=100)
+    current_password: str = Field(max_length=200)
+    new_password: str = Field(max_length=200)

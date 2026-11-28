@@ -91,3 +91,5 @@ export interface EventReservation {
 export interface CheckIn { reservation_id: string; holder_email: string; ticket_type_name: string; ticket_quantity: number; checked_in_at: string }
 
 export interface Payout { event_id: string; settled_transaction_count: number; total_payout_amount: Money; total_platform_fee: Money }
+
+export interface Session { id: string; user_agent: string | null; ip_address: string | null; signed_in_at: string; last_active_at: string; current: boolean }

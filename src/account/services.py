@@ -7,6 +7,7 @@ from fastapi import Depends, HTTPException, status
 from sqlalchemy import update
 from sqlalchemy.exc import SQLAlchemyError
 from src.account.repositories import RoleRepository, UserRepository
+from src.auth.password_policy import validate_password
 from src.core.db import DbSession
 from src.core.config import settings
 from src.account.models import Role, User
@@ -113,6 +114,8 @@ class UserService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Passwords do not match.",
             )
+        validate_password(password, email=validated_data.email,
+                          username=validated_data.username)
 
         if UserRepository.get_user_by_email(db, validated_data.email):
             raise BadRequestException("This email is already registered.")
@@ -192,10 +195,15 @@ class UserService:
         user = UserRepository.get_user_by_id(db, user_id)
         if not bcrypt_context.verify(current_password, user.password):
             raise BadRequestException("Current password is incorrect.")
+        if current_password == new_password:
+            raise BadRequestException("Choose a password you haven't been using.")
+        validate_password(new_password, email=user.email, username=user.username)
         user.password = UserService.get_password_hash(new_password)
         db.commit()
-        # Any stolen token stops working along with the old password.
+        # Any stolen token or session stops working along with the old password.
         UserService.bump_token_version(db, user_id)
+        from src.auth.sessions import SessionService  # avoid an import cycle
+        SessionService.end_all(db, user_id)
 
     @staticmethod
     def get_current_user(db: DbSession, token: oauth_token_bearer) -> UserResponseSchema:

@@ -1,5 +1,4 @@
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { api } from "../api";
 import { useAuth } from "../auth";
 
 export default function Layout() {
@@ -21,11 +20,11 @@ export default function Layout() {
             {isOrganizer && <NavLink to="/organizer">Organizer</NavLink>}
             {user ? (
               <div className="nav-user">
-                <span className="nav-email" title={user.email}>{user.username}</span>
-                <button className="btn btn-ghost btn-sm" onClick={() => { logout(); navigate("/"); }}>Log out</button>
-                <button className="btn btn-ghost btn-sm nav-secondary" title="Sign out on every device" onClick={async () => {
-                  try { await api.logoutEverywhere(); } finally { logout(); navigate("/login"); }
-                }}>All devices</button>
+                <NavLink to="/account" className="nav-account" title={user.email}>
+                  <span className="avatar avatar-sm" aria-hidden="true">{user.username.slice(0, 1).toUpperCase()}</span>
+                  <span className="nav-email">{user.username}</span>
+                </NavLink>
+                <button className="btn btn-ghost btn-sm" onClick={async () => { await logout(); navigate("/"); }}>Log out</button>
               </div>
             ) : (
               <>

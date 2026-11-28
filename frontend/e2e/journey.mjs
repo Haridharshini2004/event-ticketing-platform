@@ -11,6 +11,7 @@ import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:5173";
+const PASSWORD = "tickets at the gate";
 const SHOTS = process.env.E2E_SHOTS;
 const PASS_CODE_CMD = process.env.PASS_CODE_CMD ??
   `docker compose exec -T api python -c "from src.event.services.ticket_pass import pass_code; print(pass_code('{id}'))"`;
@@ -39,8 +40,8 @@ async function signup(page, role, username) {
   await page.getByText(role === "ORG" ? "Host events" : "Buy tickets").click();
   await page.getByLabel("Username").fill(username);
   await page.getByLabel("Email").fill(`${username}@example.com`);
-  await page.getByLabel("Password", { exact: true }).fill("password123");
-  await page.getByLabel("Confirm password").fill("password123");
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Confirm password").fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
   await page.getByRole("button", { name: "Log out" }).waitFor();
 }
@@ -101,12 +102,19 @@ await buyer.getByRole("button", { name: /^Pay / }).click();
 await buyer.waitForURL(/\/tickets$/);
 await buyer.getByText("Payment successful").waitFor();
 await shot(buyer, "my-tickets-paid");
-const reservationId = await buyer.evaluate(async () => {
-  const res = await fetch("/api/v1/reservations/me", { headers: { Authorization: `Bearer ${localStorage.getItem("tf_token")}` } });
-  return (await res.json()).find((r) => r.status === "completed")?.id ?? "";
-});
+// Tokens must be unreachable from page scripts: nothing in storage, and the
+// refresh cookie is httpOnly (absent from document.cookie).
+const exposed = await buyer.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }) + document.cookie);
+check(!/eyJ|tf_refresh/.test(exposed), "no token readable by page scripts");
+// API client login (no cookie) to look up the reservation for the scanner step.
+const apiToken = (await (await fetch(`${BASE}/api/v1/auth/token`, { method: "POST",
+  body: new URLSearchParams({ username: `fan${run}@example.com`, password: PASSWORD }) })).json()).access_token;
+const reservationId = (await (await fetch(`${BASE}/api/v1/reservations/me`, {
+  headers: { Authorization: `Bearer ${apiToken}` } })).json()).find((r) => r.status === "completed")?.id ?? "";
 await buyer.reload();
 check(!(await buyer.getByText("Payment successful").isVisible()), "success banner not shown again after refresh");
+await buyer.getByRole("button", { name: "Show QR" }).waitFor();
+check(true, "still signed in after reload (session restored from the refresh cookie)");
 check(reservationId.length === 36, "payment completed and redirected to My tickets");
 await buyer.getByRole("button", { name: "Show QR" }).click();
 await buyer.getByAltText("Ticket QR code").waitFor();
@@ -140,6 +148,19 @@ await org.getByRole("button", { name: "Settle payout" }).click();
 await org.getByText(/Settled 1 payments/).waitFor();
 check(true, "payout settled");
 
+// --- account page: devices listed; signing out everywhere ends this session
+await buyer.goto(`${BASE}/account`);
+await buyer.getByText("This device").waitFor();
+await buyer.getByRole("button", { name: "Sign out everywhere" }).click();
+await buyer.getByText("signed out on every device").waitFor();
+await buyer.goto(`${BASE}/tickets`);
+await buyer.waitForURL(/\/login/);
+check(true, "account page lists this device; sign out everywhere ends the session");
+await buyer.getByLabel("Email").fill(`fan${run}@example.com`);
+await buyer.getByLabel("Password", { exact: true }).fill(PASSWORD);
+await buyer.getByRole("button", { name: "Sign in" }).click();
+await buyer.getByRole("button", { name: "Log out" }).waitFor();
+
 // --- buyer cannot open the organizer area; login errors are shown
 await buyer.goto(`${BASE}/organizer`);
 const redirected = await buyer.waitForURL((u) => new URL(u).pathname === "/", { timeout: 5000 }).then(() => true, () => false);
@@ -147,8 +168,8 @@ check(redirected, `attendee redirected away from organizer area (at ${new URL(bu
 const anon = await newPage();
 await anon.goto(`${BASE}/login`);
 await anon.getByLabel("Email").fill("nobody@example.com");
-await anon.getByLabel("Password").fill("wrongpass1");
-await anon.getByRole("button", { name: "Log in" }).click();
+await anon.getByLabel("Password", { exact: true }).fill("wrongpass1");
+await anon.getByRole("button", { name: "Sign in" }).click();
 await anon.getByRole("alert").waitFor();
 await shot(anon, "login-error");
 check((await anon.getByRole("alert").innerText()) === "Incorrect email or password.", "bad login shows a clear message");

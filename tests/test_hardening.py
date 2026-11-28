@@ -161,8 +161,11 @@ def test_production_refuses_unsafe_settings():
                     "ALLOW_FAKE_PAYMENTS": True})
     with pytest.raises(ValueError, match="gives tickets away"):
         Settings(**{**base, "ENVIRONMENT": "production", "SECRET_KEY": "x" * 64})
+    with pytest.raises(ValueError, match="FRONTEND_URL"):
+        Settings(**{**base, "ENVIRONMENT": "production", "SECRET_KEY": "x" * 64,
+                    "ALLOW_FAKE_PAYMENTS": True})
     Settings(**{**base, "ENVIRONMENT": "production", "SECRET_KEY": "x" * 64,
-                "ALLOW_FAKE_PAYMENTS": True})
+                "ALLOW_FAKE_PAYMENTS": True, "FRONTEND_URL": "https://tickets.example.com"})
 
 
 # --- health, metrics, pagination -------------------------------------------------

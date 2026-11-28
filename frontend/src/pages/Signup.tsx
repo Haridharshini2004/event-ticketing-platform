@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Alert } from "../components/ui";
+import { AuthShell, PasswordField, StrengthMeter, passwordProblem } from "../components/authui";
 import { useLoad } from "../hooks";
 
 export default function Signup() {
@@ -16,11 +17,14 @@ export default function Signup() {
   const [form, setForm] = useState({ username: "", email: "", password: "", confirm_password: "", role_id: "" });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
+  const set = (key: keyof typeof form) => (value: string) => setForm({ ...form, [key]: value });
+  const mismatch = form.confirm_password !== "" && form.confirm_password !== form.password;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (form.password !== form.confirm_password) { setError("Passwords don't match."); return; }
+    const problem = passwordProblem(form.password, form.email, form.username);
+    if (problem) { setError(`Password: ${problem.toLowerCase()}.`); return; }
+    if (mismatch) { setError("Passwords don't match."); return; }
     setBusy(true);
     setError(null);
     try {
@@ -35,27 +39,35 @@ export default function Signup() {
   }
 
   return (
-    <div className="auth-card card">
-      <h1>Create an account</h1>
+    <AuthShell title="Create your account" subtitle="It takes a minute. No spam, ever."
+      footer={<>Already have an account? <Link to="/login">Sign in</Link></>}>
       <form onSubmit={submit} className="form">
         <fieldset className="role-picker">
           <legend>I want to</legend>
           {(roles.data ?? []).map((role) => (
             <label key={role.id} className={`role-option${form.role_id === role.id ? " selected" : ""}`}>
-              <input type="radio" name="role" required value={role.id} checked={form.role_id === role.id} onChange={set("role_id")} />
+              <input type="radio" name="role" required value={role.id} checked={form.role_id === role.id} onChange={(e) => set("role_id")(e.target.value)} />
               <strong>{role.code === "ORG" ? "Host events" : "Buy tickets"}</strong>
               <span className="muted">{role.code === "ORG" ? "Organizer" : "Attendee"}</span>
             </label>
           ))}
         </fieldset>
-        <label>Username<input required minLength={3} maxLength={10} pattern="[A-Za-z0-9_]+" title="3-10 letters, digits or _" value={form.username} onChange={set("username")} /></label>
-        <label>Email<input type="email" required autoComplete="email" value={form.email} onChange={set("email")} /></label>
-        <label>Password<input type="password" required minLength={8} autoComplete="new-password" value={form.password} onChange={set("password")} /></label>
-        <label>Confirm password<input type="password" required minLength={8} autoComplete="new-password" value={form.confirm_password} onChange={set("confirm_password")} /></label>
+        <div className="field">
+          <label htmlFor="username">Username</label>
+          <input id="username" required minLength={3} maxLength={10} pattern="[A-Za-z0-9_]+" title="3-10 letters, digits or _"
+            autoComplete="username" value={form.username} onChange={(e) => set("username")(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="email">Email</label>
+          <input id="email" type="email" required autoComplete="email" value={form.email} onChange={(e) => set("email")(e.target.value)} />
+        </div>
+        <PasswordField label="Password" value={form.password} onChange={set("password")} autoComplete="new-password" describedBy="pw-strength" />
+        <StrengthMeter id="pw-strength" password={form.password} email={form.email} username={form.username} />
+        <PasswordField label="Confirm password" value={form.confirm_password} onChange={set("confirm_password")} autoComplete="new-password" />
+        {mismatch && <p className="hint error-text">Passwords don't match yet.</p>}
         <Alert>{error ?? roles.error}</Alert>
-        <button className="btn btn-primary btn-block" disabled={busy}>{busy ? "Creating…" : "Create account"}</button>
+        <button className="btn btn-primary btn-block btn-lg" disabled={busy}>{busy ? "Creating account…" : "Create account"}</button>
       </form>
-      <p className="muted center">Already have an account? <Link to="/login">Log in</Link></p>
-    </div>
+    </AuthShell>
   );
 }

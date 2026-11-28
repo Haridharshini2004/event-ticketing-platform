@@ -59,6 +59,7 @@ Fill in `.env.prod`:
 | Variable | Value |
 |----------|-------|
 | `DOMAIN` | the hostname from step 2 |
+| `FRONTEND_URL` | `https://<DOMAIN>` (used in password reset emails) |
 | `SECRET_KEY` | `openssl rand -hex 32` |
 | `DB_HOST` | `terraform output -raw db_host` |
 | `DB_PASS` | `terraform output -raw db_password` |

@@ -25,6 +25,7 @@ with _admin.connect() as conn:
                        {"n": settings.DB_NAME}):
         conn.execute(text(f"CREATE DATABASE {settings.DB_NAME}"))
 
+import src.auth.models  # noqa: E402,F401
 import src.event.models.reservation  # noqa: E402,F401
 import src.ledger.models  # noqa: E402,F401
 import src.payment.models  # noqa: E402,F401

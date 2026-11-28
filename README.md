@@ -41,6 +41,7 @@ An event ticketing platform built to stay correct under flash-sale traffic: no o
 - HMAC-signed QR entry passes with single-use check-in (two gates scanning one pass admit it once)
 - React + TypeScript frontend: browsing, seat holds with a countdown, Razorpay or demo checkout, QR tickets, and an organizer dashboard with analytics and door check-in
 - Browser end-to-end test of the whole journey in CI, alongside the backend tests
+- Authentication done properly: access token in memory plus a rotating refresh token in an httpOnly SameSite cookie with reuse detection, password reset that doesn't reveal which emails exist, a NIST-style password policy with a live strength meter, and a "where you're signed in" page to sign out any device
 - Security hardening: Redis rate limits with per-account login lockout, revocable JWTs (log out everywhere, password change), strict input validation, production config guards, CSP and security headers, and dependency and code scanning in CI (pip-audit, npm audit, Bandit)
 - Resilience: with Redis down, pages and logins keep working, bookings fall back to Postgres row locks, and writes that can't be made safe return `503 Retry-After`, each covered by a test
 - Observability: Prometheus metrics (HTTP by route template, tickets, payments, check-ins, rate limits, Redis fallbacks) and liveness/readiness health checks
