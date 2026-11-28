@@ -3,6 +3,7 @@ from fastapi import Header, Request
 from fastapi.routing import APIRouter
 from src.account.dependencies import CurrentUser
 from src.core.db import DbSession
+from src.core.exceptions import NotFoundException
 from src.core.idempotency import IdempotencyService
 from src.event.schemas.event import EventSchema, EventResponseSchema, UpdateEventSchema
 from src.event.schemas.reservation import (
@@ -13,6 +14,8 @@ from src.event.schemas.ticket import TicketTypeResponseSchema, TicketTypeSchema,
 from src.event.services.event import EventService
 from src.event.services.reservation import ReservationService
 from src.event.services.ticket_type import TicketTypeService
+from src.event.services.waiting_queue import WaitingQueueService
+from src.event.schemas.queue import QueueStatusSchema
 
 router = APIRouter(prefix="/events")
 
@@ -112,3 +115,19 @@ async def get_Reservations(
     event_id: UUID,
 ) -> list[ReservationResponseSchema]:
     return ReservationService.get_reservations(db, event_id)
+
+
+@router.post("/{event_id}/queue/join")
+def join_waiting_queue(
+    db: DbSession, event_id: UUID, current_user: CurrentUser
+) -> QueueStatusSchema:
+    if not EventService.get_event(db, event_id).high_demand:
+        raise NotFoundException("This event has no waiting queue.")
+    return WaitingQueueService.join(event_id, current_user.id)
+
+
+@router.get("/{event_id}/queue/status")
+def waiting_queue_status(
+    event_id: UUID, current_user: CurrentUser
+) -> QueueStatusSchema:
+    return WaitingQueueService.status(event_id, current_user.id)

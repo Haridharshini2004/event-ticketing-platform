@@ -1,6 +1,8 @@
 from typing import Any
 import uuid
+from src.core import cache
 from src.core.db import DbSession
+from src.event.cache_keys import EVENT_LIST, event_namespace
 from src.core.exceptions import NotFoundException
 from src.event.repositories.event import EventRepository
 from src.event.schemas.event import EventResponseSchema, EventSchema
@@ -18,6 +20,7 @@ class EventService:
         serialized_data["organizer_id"] = organizer_id
 
         instance = EventRepository.create(db, serialized_data)
+        cache.invalidate(EVENT_LIST)
 
         return EventResponseSchema.model_validate(instance)
 
@@ -33,24 +36,29 @@ class EventService:
 
     @staticmethod
     def get_events(db: DbSession) -> list[EventResponseSchema]:
-        result = EventRepository.get_events(db)
+        def load() -> list[dict]:
+            return [
+                EventResponseSchema(
+                    **event.__dict__, organizer_email=email
+                ).model_dump(mode="json")
+                for event, email in EventRepository.get_events(db)
+            ]
 
         return [
-            EventResponseSchema(
-                **event.__dict__,
-                organizer_email=email
-            )
-            for event, email in result
+            EventResponseSchema.model_validate(item)
+            for item in cache.get_or_set(EVENT_LIST, "list", load)
         ]
 
     @staticmethod
     def get_event(db: DbSession, event_id: uuid.UUID) -> EventResponseSchema:
-        event: Event | None = EventRepository.get_event(db, event_id)
+        def load() -> dict:
+            event: Event | None = EventRepository.get_event(db, event_id)
+            if not event:
+                raise NotFoundException("Event with a given id not found.")
+            return EventResponseSchema.model_validate(event).model_dump(mode="json")
 
-        if not event:
-            raise NotFoundException("Event with a given id not found.")
-
-        return EventResponseSchema.model_validate(event)
+        return EventResponseSchema.model_validate(
+            cache.get_or_set(event_namespace(event_id), "detail", load))
 
     @staticmethod
     def update_event(
@@ -61,5 +69,6 @@ class EventService:
         event_obj = EventService.get_owned_event(db, event_id, user_id)
 
         result: Event = EventRepository.update_event(db, serialized_data, event_obj)
+        cache.invalidate(EVENT_LIST, event_namespace(event_id))
 
         return EventResponseSchema.model_validate(result)

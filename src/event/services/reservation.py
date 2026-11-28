@@ -1,7 +1,9 @@
 from decimal import Decimal
 import uuid
+from contextlib import nullcontext
 from typing import Any
 from src.account.dependencies import CurrentUser
+from src.core import cache
 from src.core.config import settings
 from src.core.db import DbSession, atomic_transaction
 from src.core.exceptions import (
@@ -13,13 +15,15 @@ from src.core.exceptions import (
 )
 from src.core.models import DataLookup
 from src.core.repositories import DataLookupRepository
-from src.event.models.event import Ticket, TicketType
+from src.event.cache_keys import event_namespace
+from src.event.models.event import Event, Ticket, TicketType
 from src.event.models.reservation import Reservation, Transaction
 from src.event.repositories.event import TicketTypeRepository
 from src.event.repositories.reservation import ReservationRepository
 from src.event.repositories.ticket import TicketRepository
 from src.event.repositories.transaction import TransactionRepository
 from src.event.services.stock import StockService, StockDecrementResult
+from src.event.services.waiting_queue import WaitingQueueService
 from src.ledger.services import LedgerService
 from src.event.schemas.reservation import (
     CheckoutSummaryResponseSchema,
@@ -77,7 +81,13 @@ class ReservationService:
 
         serialized_data["status"] = reservation_confirmed_status
 
-        with atomic_transaction(db):
+        event: Event = db.get(Event, event_id)
+        admission = (
+            WaitingQueueService.consume_admission(event_id, current_user.id)
+            if event.high_demand else nullcontext()
+        )
+
+        with admission, atomic_transaction(db):
             reservation = ReservationRepository.create(
                 db,
                 serialized_data
@@ -92,6 +102,8 @@ class ReservationService:
             )
 
             db.refresh(reservation)
+
+        cache.invalidate(event_namespace(event_id))
 
         return ReservationResponseSchema.model_validate(reservation)
 
@@ -426,10 +438,12 @@ class ReservationService:
             raise InternalInvariantError("Reservation status DataLookup not found.")
 
         released: list[tuple[uuid.UUID, int]] = []
+        event_ids: set[uuid.UUID] = set()
         with atomic_transaction(db):
             for reservation in ReservationRepository.lock_expired(db, confirmed.id):
                 TicketRepository.delete_by_reservation_id(db, reservation.id)
                 reservation.status = canceled
+                event_ids.add(reservation.event_id)
                 TicketTypeRepository.release_tickets(
                     db, reservation.ticket_type_id, reservation.ticket_quantity)
                 released.append(
@@ -439,6 +453,8 @@ class ReservationService:
         for ticket_type_id, quantity in released:
             if StockService.read(ticket_type_id) is not None:
                 StockService.increment(ticket_type_id, quantity)
+
+        cache.invalidate(*(event_namespace(e) for e in event_ids))
 
         return len(released)
 

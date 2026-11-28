@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     # the reconciliation beat task (src/event/tasks.py) to catch drift.
     STOCK_STRATEGY: Literal["db_lock", "redis_atomic"] = "db_lock"
 
+    WAITING_QUEUE_ADMIT_BATCH_SIZE: int = 50
+    WAITING_QUEUE_ADMISSION_TTL_SECONDS: int = 600
+
     IDEMPOTENCY_KEY_TTL_SECONDS: int = 24 * 60 * 60
 
     # "ignore": .env also carries variables meant for compose, not the app.

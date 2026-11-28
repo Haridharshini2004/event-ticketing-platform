@@ -1,6 +1,8 @@
 from typing import Any
 from uuid import UUID
+from src.core import cache
 from src.core.db import DbSession
+from src.event.cache_keys import event_namespace
 from src.core.exceptions import NotFoundException
 from src.event.repositories.event import TicketTypeRepository
 from src.event.schemas.ticket import TicketTypeSchema, TicketTypeResponseSchema
@@ -30,6 +32,7 @@ class TicketTypeService:
         # Keep the Redis mirror in sync regardless of the active
         # STOCK_STRATEGY, so flipping the toggle later needs no backfill.
         StockService.seed(instance.id, instance.remaining_tickets)
+        cache.invalidate(event_namespace(event_id))
 
         return TicketTypeResponseSchema.model_validate(instance)
 
@@ -39,9 +42,16 @@ class TicketTypeService:
         event_id: UUID
     ) -> list[TicketTypeResponseSchema]:
 
-        result = TicketTypeRepository.get_ticket_types(db, event_id)
+        def load() -> list[dict]:
+            return [
+                TicketTypeResponseSchema.model_validate(t_type).model_dump(mode="json")
+                for t_type in TicketTypeRepository.get_ticket_types(db, event_id)
+            ]
+
         return [
-            TicketTypeResponseSchema.model_validate(t_type) for t_type in result
+            TicketTypeResponseSchema.model_validate(item)
+            for item in cache.get_or_set(
+                event_namespace(event_id), "ticket_types", load)
         ]
 
     @staticmethod
@@ -82,5 +92,6 @@ class TicketTypeService:
 
         if "remaining_tickets" in serialized_data or "total_tickets" in serialized_data:
             StockService.seed(result.id, result.remaining_tickets)
+        cache.invalidate(event_namespace(event_id))
 
         return TicketTypeResponseSchema.model_validate(result)

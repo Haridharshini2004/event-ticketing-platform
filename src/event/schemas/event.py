@@ -11,6 +11,7 @@ class EventSchema(BaseModel):
     total_tickets: int
     start_time: datetime
     end_time: datetime
+    high_demand: bool = False
 
     model_config: ConfigDict = {
         "from_attributes": True
@@ -25,6 +26,7 @@ class UpdateEventSchema(BaseModel):
     total_tickets: int | None = None
     start_time: datetime | None = None
     end_time: datetime | None = None
+    high_demand: bool | None = None
 
 
 class EventResponseSchema(EventSchema, BaseResponseSchema):

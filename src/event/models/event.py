@@ -3,6 +3,8 @@ from decimal import Decimal
 import uuid
 from sqlalchemy.orm import mapped_column, Mapped, relationship
 from sqlalchemy import (
+    Boolean,
+    false,
     DateTime,
     ForeignKey,
     Numeric,
@@ -36,6 +38,10 @@ class Event(AbstractBaseModel):
     start_time: Mapped[datetime] = mapped_column(DateTime(), nullable=False)
 
     end_time: Mapped[datetime] = mapped_column(DateTime(), nullable=False)
+
+    # Booking a high-demand event requires admission from the waiting queue.
+    high_demand: Mapped[bool] = mapped_column(
+        Boolean(), nullable=False, default=False, server_default=false())
 
     # Relationships
     organizer: Mapped["User"] = relationship()

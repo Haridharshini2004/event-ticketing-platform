@@ -32,6 +32,10 @@ celery_app.conf.beat_schedule = {
         "task": "event.reconcile_stock_counters",
         "schedule": 30.0,
     },
+    "admit-from-waiting-queues": {
+        "task": "event.admit_from_waiting_queues",
+        "schedule": 5.0,
+    },
     "release-expired-reservations": {
         "task": "event.release_expired_reservations",
         "schedule": 60.0,

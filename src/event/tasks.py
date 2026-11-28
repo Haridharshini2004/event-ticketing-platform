@@ -6,6 +6,7 @@ from src.core.logger import logger
 from src.event.models.event import TicketType
 from src.event.services.reservation import ReservationService
 from src.event.services.stock import StockService
+from src.event.services.waiting_queue import WaitingQueueService
 
 
 @shared_task(name="event.reconcile_stock_counters")
@@ -35,3 +36,19 @@ def release_expired_reservations() -> None:
         released = ReservationService.release_expired_reservations(db)
     if released:
         logger.info(f"Released {released} expired reservation(s).")
+
+
+@shared_task(name="event.admit_from_waiting_queues")
+def admit_from_waiting_queues() -> None:
+    with SessionLocal() as db:
+        for event_id in WaitingQueueService.active_event_ids():
+            has_stock = db.scalar(
+                select(TicketType.id)
+                .where(TicketType.event_id == event_id,
+                       TicketType.remaining_tickets > 0)
+                .limit(1)
+            )
+            if has_stock:
+                admitted = WaitingQueueService.admit_batch(event_id)
+                if admitted:
+                    logger.info(f"Admitted {admitted} user(s) for event {event_id}.")
