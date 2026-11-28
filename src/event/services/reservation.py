@@ -1,6 +1,7 @@
 from decimal import Decimal
 import uuid
 from contextlib import nullcontext
+from types import SimpleNamespace
 from typing import Any
 from src.account.dependencies import CurrentUser
 from src.core import cache
@@ -341,89 +342,99 @@ class ReservationService:
         )
 
     @staticmethod
+    def _purchase_statuses(db: DbSession) -> SimpleNamespace:
+        found = {
+            name: DataLookupRepository.get_status_by_type(db, type_, value)
+            for name, type_, value in (
+                ("payment_completed", TRANSACTION_PAYMENT_STATUS_TYPE,
+                 TransactionPaymentStatuses.COMPLETED.value),
+                ("reservation_completed", RESERVATION_STATUS_TYPE,
+                 ReservationStatuses.COMPLETED.value),
+                ("ticket_sold", TICKET_STATUS_TYPE, TicketStatuses.SOLD.value),
+            )
+        }
+        missing = [name for name, row in found.items() if row is None]
+        if missing:
+            raise InternalInvariantError(
+                f"Status DataLookup rows missing: {missing}")
+        return SimpleNamespace(**found)
+
+    @staticmethod
+    def amount_due(reservation: Reservation) -> Decimal:
+        """The server decides the price; clients only ever confirm it."""
+        return reservation.ticket_type.price * reservation.ticket_quantity
+
+    @staticmethod
+    def lock_payable_reservation(
+        db: DbSession, reservation_id: uuid.UUID, user_id: uuid.UUID
+    ) -> Reservation:
+        """Row-locks the reservation so it can't be paid twice, even by two
+        requests carrying different Idempotency-Keys. Must run inside the
+        caller's transaction."""
+        reservation = ReservationRepository.get_reservation_for_update(
+            db, reservation_id)
+        if not reservation or reservation.user_id != user_id:
+            raise NotFoundException("Reservation not found.")
+        if reservation.status.value == ReservationStatuses.COMPLETED.value:
+            raise IdempotencyConflictException(
+                "This reservation has already been paid.")
+        if (reservation.status.value != ReservationStatuses.CONFIRMED.value
+                or reservation.is_expired):
+            raise BadRequestException("This reservation has expired.")
+        return reservation
+
+    @staticmethod
+    def fulfil(
+        db: DbSession,
+        reservation: Reservation,
+        payment_method: str,
+        amount: Decimal,
+    ) -> tuple[Transaction, list[uuid.UUID]]:
+        """Records the payment, sells the tickets and posts the ledger, all in
+        the caller's transaction (which must hold the reservation lock): a
+        completed transaction can never exist without its ledger entries.
+        Returns the webhook delivery ids to enqueue after commit."""
+        statuses = ReservationService._purchase_statuses(db)
+
+        instance: Transaction = TransactionRepository.create(db, {
+            "payment_method": payment_method,
+            "amount": amount,
+            "payment_status": statuses.payment_completed,
+            "user_id": reservation.user_id,
+            "reservation_id": reservation.id,
+        })
+        db.flush()
+
+        reservation.mark_as_completed(statuses.reservation_completed)
+        TicketRepository.update_ticket_by_reservation_id(
+            db, reservation.id, statuses.ticket_sold.id)
+
+        LedgerService.record_purchase(db, instance)
+        delivery_ids = WebhookService.record_booking(db, instance)
+        return instance, delivery_ids
+
+    @staticmethod
     def purchase_tickets(
         db: DbSession,
         current_user: CurrentUser,
         reservation_id: uuid.UUID,
         payload: PurchaseRequestSchema
     ) -> PurchaseResponseSchema:
-
-        serialized_data: dict[str, Any] = payload.model_dump(
-            exclude_unset=True)
-
-        payment_status: DataLookup | None = DataLookupRepository.get_status_by_type(
-            db,
-            TRANSACTION_PAYMENT_STATUS_TYPE,
-            TransactionPaymentStatuses.COMPLETED.value
-        )
-
-        if not payment_status:
-            raise InternalInvariantError(
-                "TransactionPaymentStatuses.COMPLETED.value is missed in the DataLookup."
-            )
-
-        serialized_data["payment_status"] = payment_status
-
-        serialized_data["user_id"] = current_user.id
-
-        serialized_data["reservation_id"] = reservation_id
-
-        reservation_status: DataLookup | None = DataLookupRepository.get_status_by_type(
-            db,
-            RESERVATION_STATUS_TYPE,
-            ReservationStatuses.COMPLETED.value
-        )
-
-        if not reservation_status:
-            raise InternalInvariantError(
-                "ReservationStatuses.COMPLETED is missed in the DataLookup."
-            )
-
-        sold_ticket_status: DataLookup | None = DataLookupRepository.get_status_by_type(
-            db,
-            TICKET_STATUS_TYPE,
-            TicketStatuses.SOLD.value
-        )
-        if not sold_ticket_status:
-            raise InternalInvariantError(
-                "TicketStatuses.SOLD is missed in the DataLookup.")
+        """Instant payment with no gateway; dev, tests and load tests only."""
+        if settings.PAYMENT_PROVIDER != "fake":
+            raise BadRequestException(
+                "Pay through /payments/razorpay/order and /verify.")
 
         with atomic_transaction(db):
-            # Lock the reservation so it can't be paid twice, even by two
-            # requests carrying different Idempotency-Keys.
-            reservation = ReservationRepository.get_reservation_for_update(
-                db, reservation_id)
-            if not reservation or reservation.user_id != current_user.id:
-                raise NotFoundException("Reservation not found.")
-            if reservation.status_id == reservation_status.id:
-                raise IdempotencyConflictException(
-                    "This reservation has already been paid.")
-            if (reservation.status.value != ReservationStatuses.CONFIRMED.value
-                    or reservation.is_expired):
-                raise BadRequestException("This reservation has expired.")
+            reservation = ReservationService.lock_payable_reservation(
+                db, reservation_id, current_user.id)
 
-            # The server decides the price; the client only confirms it.
-            amount_due = reservation.ticket_type.price * reservation.ticket_quantity
+            amount_due = ReservationService.amount_due(reservation)
             if payload.amount != amount_due:
                 raise BadRequestException(f"Amount must be exactly {amount_due}.")
 
-            instance: Transaction = TransactionRepository.create(
-                db, serialized_data)
-
-            db.flush()
-
-            instance.reservation.mark_as_completed(reservation_status)
-
-            TicketRepository.update_ticket_by_reservation_id(
-                db,
-                reservation_id,
-                sold_ticket_status.id
-            )
-
-            # Same atomic_transaction as the purchase itself — a completed
-            # transaction can never exist without its ledger entries.
-            LedgerService.record_purchase(db, instance)
-            delivery_ids = WebhookService.record_booking(db, instance)
+            instance, delivery_ids = ReservationService.fulfil(
+                db, reservation, payload.payment_method, payload.amount)
 
             db.refresh(instance)
             response = PurchaseResponseSchema.model_validate(instance)

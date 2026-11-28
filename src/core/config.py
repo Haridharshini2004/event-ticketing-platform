@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import SecretStr
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -63,8 +63,30 @@ class Settings(BaseSettings):
 
     IDEMPOTENCY_KEY_TTL_SECONDS: int = 24 * 60 * 60
 
+    # fake: POST /reservations/{id}/payments completes instantly with no
+    # gateway (dev, tests, load tests). razorpay: real orders, checkout and
+    # signed webhooks; the fake endpoint is then refused.
+    PAYMENT_PROVIDER: Literal["fake", "razorpay"] = "fake"
+    PAYMENT_CURRENCY: str = "INR"
+    RAZORPAY_KEY_ID: str = ""
+    RAZORPAY_KEY_SECRET: SecretStr = SecretStr("")
+    RAZORPAY_WEBHOOK_SECRET: SecretStr = SecretStr("")
+    RAZORPAY_API_URL: str = "https://api.razorpay.com/v1"
+
     # "ignore": .env also carries variables meant for compose, not the app.
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @model_validator(mode="after")
+    def _razorpay_needs_keys(self) -> "Settings":
+        if self.PAYMENT_PROVIDER == "razorpay" and not (
+            self.RAZORPAY_KEY_ID
+            and self.RAZORPAY_KEY_SECRET.get_secret_value()
+            and self.RAZORPAY_WEBHOOK_SECRET.get_secret_value()
+        ):
+            raise ValueError(
+                "PAYMENT_PROVIDER=razorpay needs RAZORPAY_KEY_ID, "
+                "RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET.")
+        return self
 
 
 settings = Settings()  # type: ignore

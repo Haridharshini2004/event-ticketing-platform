@@ -3,7 +3,7 @@ from src.core.celery_app import celery_app  # noqa: F401
 from src.auth.routes import router as auth_router
 from src.core.routes import router as core_router
 from src.account.router import router as account_router
-# from src.payment.routes import router as payment_router
+from src.payment.routes import router as payment_router
 from src.event.router import router as event_router
 from src.ledger.routes import router as ledger_router
 from src.webhook.routes import router as webhook_router
@@ -21,6 +21,6 @@ app.include_router(event_router, prefix="/api/v1", tags=["Event"])
 app.include_router(auth_router, prefix="/api/v1", tags=["Auth"])
 app.include_router(ledger_router, prefix="/api/v1")
 app.include_router(webhook_router, prefix="/api/v1")
-# app.include_router(payment_router, prefix="/api/v1", tags=["Event"])
+app.include_router(payment_router, prefix="/api/v1")
 
 register_global_exceptions(app)

@@ -26,6 +26,7 @@ with _admin.connect() as conn:
         conn.execute(text(f"CREATE DATABASE {settings.DB_NAME}"))
 
 import src.ledger.models  # noqa: E402,F401
+import src.payment.models  # noqa: E402,F401
 import src.webhook.models  # noqa: E402,F401
 from src.account.models import Role, User  # noqa: E402
 from src.auth.services import AuthService  # noqa: E402
