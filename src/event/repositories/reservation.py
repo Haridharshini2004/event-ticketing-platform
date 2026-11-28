@@ -26,16 +26,23 @@ class ReservationRepository:
     def get_reservations(
         db: DbSession,
         event_id: UUID,
+        limit: int = 50,
+        offset: int = 0,
     ):
         result = db.scalars(
             select(Reservation)
             .where(Reservation.event_id == event_id)
+            # One query per relationship for the whole page, not one per row.
+            .options(selectinload(Reservation.user), selectinload(Reservation.ticket_type))
+            .order_by(Reservation.created_at.desc(), Reservation.id)
+            .limit(limit).offset(offset)
         )
 
         return result
 
     @staticmethod
-    def get_reservations_by_user(db: DbSession, user_id: UUID):
+    def get_reservations_by_user(db: DbSession, user_id: UUID,
+                                 limit: int = 50, offset: int = 0):
         result = db.scalars(
             select(Reservation)
             .where(Reservation.user_id == user_id)
@@ -44,7 +51,8 @@ class ReservationRepository:
                 selectinload(Reservation.ticket_type),
                 selectinload(Reservation.status),
             )
-            .order_by(Reservation.created_at.desc())
+            .order_by(Reservation.created_at.desc(), Reservation.id)
+            .limit(limit).offset(offset)
         )
 
         return result

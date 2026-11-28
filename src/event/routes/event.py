@@ -4,6 +4,7 @@ from fastapi.routing import APIRouter
 from src.account.dependencies import CurrentUser
 from src.core import rate_limit
 from src.core.db import DbSession
+from src.core.pagination import Paging
 from src.core.exceptions import NotFoundException
 from src.core.idempotency import IdempotencyService
 from src.event.schemas.event import EventCreateSchema, EventResponseSchema, EventUpdateSchema
@@ -143,11 +144,12 @@ def get_Reservations(
     db: DbSession,
     event_id: UUID,
     current_user: CurrentUser,
+    page: Paging,
 ) -> list[ReservationResponseSchema]:
-    """The event's organizer only (or an admin)."""
+    """The event's organizer only (or an admin). Newest first, paged."""
     if not current_user.is_superuser:
         EventService.get_owned_event(db, event_id, current_user.id)
-    return ReservationService.get_reservations(db, event_id)
+    return ReservationService.get_reservations(db, event_id, page.limit, page.offset)
 
 
 @router.post("/{event_id}/queue/join")

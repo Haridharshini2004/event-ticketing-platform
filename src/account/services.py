@@ -142,9 +142,9 @@ class UserService:
                 f"Database Error while creating user. {str(e)}")
 
     @staticmethod
-    def get_users(db: DbSession) -> list[UserResponseSchema]:
+    def get_users(db: DbSession, limit: int = 50, offset: int = 0) -> list[UserResponseSchema]:
         try:
-            users = UserRepository.get_users(db)
+            users = UserRepository.get_users(db, limit, offset)
             return [UserResponseSchema.model_validate(user) for user in users]
         except SQLAlchemyError as e:
             raise InternalInvariantError(

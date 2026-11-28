@@ -1,6 +1,7 @@
 from uuid import UUID
 from typing import Any
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 # from sqlalchemy.exc import SQLAlchemyError, NoResultFound
 from src.account.models import Role, User
 from src.core.db import DbSession
@@ -55,9 +56,10 @@ class UserRepository:
         return instance
 
     @staticmethod
-    def get_users(db: DbSession):
-        result = db.scalars(select(User))
-        return result
+    def get_users(db: DbSession, limit: int = 50, offset: int = 0):
+        return db.scalars(
+            select(User).options(selectinload(User.role))
+            .order_by(User.created_at, User.id).limit(limit).offset(offset))
 
     @staticmethod
     def get_user_by_id(db: DbSession, user_id: UUID) -> User | None:

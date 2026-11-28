@@ -322,19 +322,25 @@ class ReservationService:
     def get_reservations(
         db: DbSession,
         event_id: uuid.UUID,
+        limit: int = 50,
+        offset: int = 0,
     ) -> list[ReservationResponseSchema]:
-        result = ReservationRepository.get_reservations(db, event_id)
+        result = ReservationRepository.get_reservations(db, event_id, limit, offset)
 
         return [ReservationResponseSchema.model_validate(res) for res in result]
 
     @staticmethod
     def get_user_reservations(
         db: DbSession,
-        current_user: CurrentUser
+        current_user: CurrentUser,
+        limit: int = 50,
+        offset: int = 0,
     ) -> list[MyReservationSchema]:
         result = ReservationRepository.get_reservations_by_user(
             db,
-            current_user.id
+            current_user.id,
+            limit,
+            offset,
         )
 
         return [MyReservationSchema.from_reservation(res) for res in result]

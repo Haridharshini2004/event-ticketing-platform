@@ -6,6 +6,7 @@ from src.account.dependencies import CurrentUser
 from src.core.config import settings
 from src.core import rate_limit
 from src.core.db import DbSession
+from src.core.pagination import Paging
 from src.core.idempotency import IdempotencyService
 
 from src.event.background_tasks import send_email
@@ -23,9 +24,12 @@ router = APIRouter(prefix="/reservations")
 @router.get("/me")
 def get_my_reservations(
     db: DbSession,
-    current_user: CurrentUser
+    current_user: CurrentUser,
+    page: Paging,
 ) -> list[MyReservationSchema]:
-    return ReservationService.get_user_reservations(db, current_user)
+    """Newest first, paged."""
+    return ReservationService.get_user_reservations(
+        db, current_user, page.limit, page.offset)
 
 
 @router.post("/{reservation_id}/payments")

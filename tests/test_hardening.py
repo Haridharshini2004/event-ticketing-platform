@@ -259,3 +259,30 @@ def test_idempotent_writes_fail_closed_with_503(make_sale, client, auth, redis_d
         headers={**auth(sale.user.id), "Idempotency-Key": "k"})
     assert response.status_code == 503 and response.headers["Retry-After"]
     assert stock_state(sale) == (1, 0)  # nothing happened
+
+
+def test_lists_are_paged_and_load_relations_in_bulk(make_sale, client, auth):
+    from sqlalchemy import event as sa_event
+    from src.core.db import engine
+    from tests.test_correctness import reserve
+    sale = make_sale(stock=30)
+    for _ in range(25):
+        reserve(sale)
+    url = f"/api/v1/events/{sale.event_id}/reservations"
+    h = auth(sale.user.id)
+    assert len(client.get(url, headers=h).json()) == 25
+    first, second = (client.get(f"{url}?limit=10&offset={o}", headers=h).json() for o in (0, 10))
+    assert len(first) == 10 and not {r["id"] for r in first} & {r["id"] for r in second}
+    assert client.get(f"{url}?limit=201", headers=h).status_code == 422
+    assert len(client.get("/api/v1/reservations/me?limit=5", headers=h).json()) == 5
+
+    statements = []
+    listener = lambda *args: statements.append(args[2])  # noqa: E731
+    sa_event.listen(engine, "before_cursor_execute", listener)
+    try:
+        client.get(url, headers=h)
+    finally:
+        sa_event.remove(engine, "before_cursor_execute", listener)
+    # 25 bookings must not mean 25+ queries (no N+1): auth, ownership check,
+    # the page, and one bulk load per relationship.
+    assert len(statements) <= 10, len(statements)

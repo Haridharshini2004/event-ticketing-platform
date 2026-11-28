@@ -13,6 +13,7 @@ from src.account.schemas import (
 from src.account.services import UserService
 from src.core import rate_limit
 from src.core.db import DbSession
+from src.core.pagination import Paging
 from src.core.exceptions import NotFoundException
 
 router = APIRouter(prefix="/users", tags=["Account"])
@@ -32,11 +33,11 @@ def create_user(db: DbSession, user: UserSchema) -> UserResponseSchema:
 
 
 @router.get("/")
-def get_users(db: DbSession, _: SuperUser) -> List[UserResponseSchema]:
+def get_users(db: DbSession, _: SuperUser, page: Paging) -> List[UserResponseSchema]:
     """
-    Get all users. Admin only.
+    List users, oldest first, paged. Admin only.
     """
-    return UserService.get_users(db)
+    return UserService.get_users(db, page.limit, page.offset)
 
 
 @router.get("/profile")
