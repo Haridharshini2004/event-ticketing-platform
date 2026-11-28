@@ -7,6 +7,17 @@ import { PasswordField, StrengthMeter, passwordProblem } from "../components/aut
 import { utc } from "../format";
 import { useLoad } from "../hooks";
 
+const ACTIVITY: Record<string, string> = {
+  "auth.login": "Signed in",
+  "auth.logout": "Signed out",
+  "auth.logout_all": "Signed out everywhere",
+  "auth.session_revoked": "Signed out another device",
+  "auth.password_changed": "Password changed",
+  "auth.password_reset_requested": "Password reset requested",
+  "auth.password_reset": "Password reset",
+  "auth.refresh_token_reuse": "Stolen session token detected; that session was ended",
+};
+
 /** "Chrome on Windows" from a user-agent string; good enough for a list. */
 function describeDevice(agent: string | null): string {
   if (!agent) return "Unknown device";
@@ -29,6 +40,7 @@ export default function Account() {
   const { user, forget } = useAuth();
   const navigate = useNavigate();
   const sessions = useLoad(api.sessions);
+  const activity = useLoad(api.activity);
   const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
   const [pwError, setPwError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -113,6 +125,23 @@ export default function Account() {
           <button className="btn btn-ghost danger" onClick={signOutEverywhere}>Sign out everywhere</button>
         </section>
       </div>
+
+      <section className="card">
+        <h2>Recent security activity</h2>
+        <p className="muted small">If something here wasn't you, change your password; that signs out every device.</p>
+        <ul className="session-list">
+          {activity.data?.map((a) => (
+            <li key={a.id}>
+              <div>
+                <strong>{ACTIVITY[a.action] ?? a.action}</strong>
+                <p className="muted small">{describeDevice(a.user_agent)} · {a.ip_address ?? "unknown IP"} · {ago(a.created_at)}</p>
+              </div>
+              {a.action === "auth.refresh_token_reuse" && <span className="badge badge-canceled">Blocked</span>}
+            </li>
+          ))}
+          {activity.data?.length === 0 && <li className="muted">No activity yet.</li>}
+        </ul>
+      </section>
     </div>
   );
 }

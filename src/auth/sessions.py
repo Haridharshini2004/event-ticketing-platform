@@ -26,6 +26,7 @@ from src.core.db import DbSession
 from src.core.exceptions import AuthenticationErrorException, NotFoundException
 from src.core.logger import logger
 from src.core.metrics import AUTH_EVENTS
+from src.audit import service as audit
 
 COOKIE_NAME = "tf_refresh"
 COOKIE_PATH = "/api/v1/auth"  # the cookie is never sent to any other endpoint
@@ -107,6 +108,8 @@ class SessionService:
                 db.rollback()
                 raise RetryRefresh()
             SessionService._revoke_family(db, token.family_id)
+            audit.record(db, "auth.refresh_token_reuse", actor_id=token.user_id,
+                         target_type="session", target_id=token.family_id)
             db.commit()
             AUTH_EVENTS.labels(event="refresh_reuse_detected").inc()
             logger.warning("Refresh token reuse detected; revoked session family %s "
@@ -131,14 +134,16 @@ class SessionService:
                    .values(revoked_at=_now()))
 
     @staticmethod
-    def end(db: DbSession, raw: str | None) -> None:
-        """Logs out this device only."""
+    def end(db: DbSession, raw: str | None) -> uuid.UUID | None:
+        """Logs out this device only; returns whose session it was."""
         if not raw:
-            return
+            return None
         token = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_token(raw)))
-        if token:
-            SessionService._revoke_family(db, token.family_id)
-            db.commit()
+        if not token:
+            return None
+        SessionService._revoke_family(db, token.family_id)
+        db.commit()
+        return token.user_id
 
     @staticmethod
     def end_all(db: DbSession, user_id: uuid.UUID) -> None:

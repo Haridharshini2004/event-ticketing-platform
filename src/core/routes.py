@@ -5,6 +5,7 @@ from src.account.dependencies import CurrentUser, SuperUser
 from src.core.db import DbSession
 from src.core.models import DataLookup
 from src.core.schemas import DataLookupResponseSchema, DataLookupSchema
+from src.audit import service as audit
 
 
 router = APIRouter()
@@ -12,13 +13,15 @@ router = APIRouter()
 
 @router.post("/data_lookups")
 def create_data_lookups(
-    db: DbSession, payload: DataLookupSchema, _: SuperUser
+    db: DbSession, payload: DataLookupSchema, admin: SuperUser
 ) -> DataLookupResponseSchema:
     serialized_data = payload.model_dump(exclude_unset=True)
 
     instance = DataLookup(**serialized_data)
 
     db.add(instance)
+    audit.record(db, "admin.lookup_created", actor_id=admin.id,
+                 details={"type": payload.type, "value": payload.value})
 
     db.commit()
 

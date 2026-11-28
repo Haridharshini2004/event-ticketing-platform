@@ -40,6 +40,10 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         request_id = (request.headers.get(REQUEST_ID_HEADER) or str(uuid.uuid4()))[:64]
         token = request_id_ctx_var.set(request_id)
+        # For the audit log: who (network-wise) made this request.
+        from src.audit.service import client_ip_var, user_agent_var
+        client_ip_var.set(request.client.host if request.client else None)
+        user_agent_var.set(request.headers.get("user-agent"))
         started = time.perf_counter()
         try:
             response = await call_next(request)

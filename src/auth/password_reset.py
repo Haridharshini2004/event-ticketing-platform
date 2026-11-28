@@ -22,6 +22,7 @@ from src.core.db import DbSession
 from src.core.exceptions import BadRequestException
 from src.core.logger import logger
 from src.core.metrics import AUTH_EVENTS
+from src.audit import service as audit
 
 
 def _now() -> datetime:
@@ -44,6 +45,7 @@ class PasswordResetService:
         db.add(PasswordResetToken(
             user_id=user.id, token_hash=hash_token(raw),
             expires_at=_now() + timedelta(minutes=settings.PASSWORD_RESET_MINUTES)))
+        audit.record(db, "auth.password_reset_requested", actor_id=user.id)
         db.commit()
         AUTH_EVENTS.labels(event="password_reset_requested").inc()
         link = f"{settings.FRONTEND_URL.rstrip('/')}/reset-password?{urlencode({'token': raw})}"
@@ -61,6 +63,7 @@ class PasswordResetService:
         validate_password(new_password, email=user.email, username=user.username)
         user.password = UserService.get_password_hash(new_password)
         token.used_at = _now()
+        audit.record(db, "auth.password_reset", actor_id=user.id)
         db.commit()
         UserService.bump_token_version(db, user.id)   # kills access tokens
         SessionService.end_all(db, user.id)           # and refresh tokens

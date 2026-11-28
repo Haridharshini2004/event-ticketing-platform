@@ -97,4 +97,6 @@ export interface CheckIn { reservation_id: string; holder_email: string; ticket_
 
 export interface Payout { event_id: string; settled_transaction_count: number; total_payout_amount: Money; total_platform_fee: Money }
 
+export interface AuditEvent { id: string; created_at: string; action: string; ip_address: string | null; user_agent: string | null }
+
 export interface Session { id: string; user_agent: string | null; ip_address: string | null; signed_in_at: string; last_active_at: string; current: boolean }

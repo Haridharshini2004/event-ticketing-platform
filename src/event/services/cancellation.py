@@ -62,6 +62,7 @@ from src.payment.models import PaymentOrder
 from src.payment.razorpay import RazorpayClient
 from src.webhook.services import WebhookService
 from src.webhook.tasks import enqueue as enqueue_webhooks
+from src.audit import service as audit
 
 
 def _now() -> datetime:
@@ -93,6 +94,8 @@ class CancellationService:
                 released = CancellationService._release_hold(db, reservation)
                 outcome = {"status": "canceled", "refunded_amount": "0.00"}
                 delivery_ids: list[uuid.UUID] = []
+                audit.record(db, "booking.cancelled", actor_id=user_id,
+                             target_type="reservation", target_id=reservation.id)
             elif status == ReservationStatuses.COMPLETED.value:
                 if reservation.checked_in_at:
                     raise BadRequestException("This ticket has already been used.")
@@ -103,6 +106,9 @@ class CancellationService:
                 amount, delivery_ids = CancellationService._refund(db, reservation)
                 released = CancellationService._return_seats(db, reservation)
                 outcome = {"status": "refunded", "refunded_amount": str(amount)}
+                audit.record(db, "booking.refunded", actor_id=user_id, target_type="reservation",
+                             target_id=reservation.id,
+                             details={"amount": str(amount), "reason": "cancelled_by_buyer"})
             else:
                 raise IdempotencyConflictException("This booking is already cancelled.")
         CancellationService._after_commit(reservation.event_id, [released])
@@ -121,6 +127,8 @@ class CancellationService:
             raise BadRequestException("This event has already happened.")
         event.canceled_at = _now()
         event.cancel_reason = reason
+        audit.record(db, "event.cancelled", actor_id=event.organizer_id, target_type="event",
+                     target_id=event.id, details={"reason": reason})
         db.commit()
         cache.invalidate(EVENT_LIST, event_namespace(event.id))
 
@@ -145,8 +153,11 @@ class CancellationService:
                 with atomic_transaction(db):
                     reservation = ReservationRepository.get_reservation_for_update(db, reservation_id)
                     if reservation.status_id == completed.id:
-                        _, delivery_ids = CancellationService._refund(db, reservation)
+                        amount, delivery_ids = CancellationService._refund(db, reservation)
                         released = CancellationService._return_seats(db, reservation)
+                        audit.record(db, "booking.refunded", target_type="reservation",
+                                     target_id=reservation.id,
+                                     details={"amount": str(amount), "reason": "event_cancelled"})
                     elif reservation.status_id == confirmed.id:
                         released = CancellationService._release_hold(db, reservation)
                     else:

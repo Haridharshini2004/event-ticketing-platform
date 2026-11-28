@@ -12,6 +12,7 @@ from src.core.config import settings
 # metadata next to a fully-populated DB and proposes dropping every real
 # table. Add new apps' model modules here as they're created.
 import src.account.models  # noqa: F401
+import src.audit.models  # noqa: F401
 import src.auth.models  # noqa: F401
 import src.event.models.event  # noqa: F401
 import src.event.models.reservation  # noqa: F401

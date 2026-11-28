@@ -34,6 +34,7 @@ from src.core.config import settings
 from src.core.db import DbSession
 from src.core.exceptions import AuthenticationErrorException, ForbiddenException, RateLimitedException
 from src.core.metrics import AUTH_EVENTS
+from src.audit import service as audit
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -60,10 +61,12 @@ def _check_credentials(db: DbSession, email: str, password: str) -> UserResponse
     if not user:
         rate_limit.record_login_failure(email)
         AUTH_EVENTS.labels(event="login_failed").inc()
+        audit.record(db, "auth.login_failed", details={"email": email.lower()[:100]}, commit=True)
         # Same message either way, so login can't reveal which emails exist.
         raise AuthenticationErrorException("Incorrect email or password.")
     rate_limit.clear_login_failures(email)
     AUTH_EVENTS.labels(event="login").inc()
+    audit.record(db, "auth.login", actor_id=user.id, commit=True)
     return user
 
 
@@ -117,7 +120,9 @@ def refresh(
              dependencies=[Depends(require_fetch_header)])
 def logout(db: DbSession, response: Response, refresh_cookie: RefreshCookie = None) -> None:
     """Signs out this device. The short-lived access token simply expires."""
-    SessionService.end(db, refresh_cookie)
+    user_id = SessionService.end(db, refresh_cookie)
+    if user_id:
+        audit.record(db, "auth.logout", actor_id=user_id, commit=True)
     clear_cookie(response)
 
 
@@ -126,6 +131,7 @@ def logout_everywhere(db: DbSession, current_user: CurrentUser, response: Respon
     """Revokes every token issued to this user, on every device."""
     UserService.bump_token_version(db, current_user.id)
     SessionService.end_all(db, current_user.id)
+    audit.record(db, "auth.logout_all", actor_id=current_user.id, commit=True)
     clear_cookie(response)
 
 
@@ -143,6 +149,8 @@ def list_sessions(
 def revoke_session(db: DbSession, session_id: uuid.UUID, current_user: CurrentUser) -> None:
     """Signs out one device. Its access token lapses within minutes."""
     SessionService.revoke(db, current_user.id, session_id)
+    audit.record(db, "auth.session_revoked", actor_id=current_user.id,
+                 target_type="session", target_id=session_id, commit=True)
 
 
 @router.post("/password-reset/request", status_code=status.HTTP_202_ACCEPTED,

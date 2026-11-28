@@ -10,6 +10,7 @@ from sqlalchemy import select
 import src.event.models.reservation  # noqa: F401  (registers mappers)
 from src.account.models import User
 from src.core.db import SessionLocal
+from src.audit import service as audit
 
 
 def main(email: str) -> int:
@@ -19,6 +20,8 @@ def main(email: str) -> int:
             print(f"No user with email {email}", file=sys.stderr)
             return 1
         user.is_superuser = True
+        audit.record(db, "admin.superuser_granted", target_type="user", target_id=user.id,
+                     details={"via": "scripts/make_superuser.py"})
         db.commit()
     print(f"{email} is now an admin.")
     return 0

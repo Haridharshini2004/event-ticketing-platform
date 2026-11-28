@@ -7,6 +7,7 @@ from fastapi import Depends, HTTPException, status
 from sqlalchemy import update
 from sqlalchemy.exc import SQLAlchemyError
 from src.account.repositories import RoleRepository, UserRepository
+from src.audit import service as audit
 from src.auth.password_policy import validate_password
 from src.core.db import DbSession
 from src.core.config import settings
@@ -136,6 +137,8 @@ class UserService:
         serialized_data.update(password=hashed_pass)
         try:
             instance: User = UserRepository.create_user(db, serialized_data)
+            audit.record(db, "account.created", actor_id=instance.id,
+                         details={"role": role.code}, commit=True)
             return UserResponseSchema.model_validate(instance)
         except SQLAlchemyError as e:
             raise InternalInvariantError(
@@ -199,6 +202,7 @@ class UserService:
             raise BadRequestException("Choose a password you haven't been using.")
         validate_password(new_password, email=user.email, username=user.username)
         user.password = UserService.get_password_hash(new_password)
+        audit.record(db, "auth.password_changed", actor_id=user_id)
         db.commit()
         # Any stolen token or session stops working along with the old password.
         UserService.bump_token_version(db, user_id)

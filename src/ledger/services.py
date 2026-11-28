@@ -14,6 +14,7 @@ from src.event.enums import TRANSACTION_PAYMENT_STATUS_TYPE, TransactionPaymentS
 from src.ledger.models import LedgerAccount
 from src.ledger.repositories import LedgerAccountRepository, LedgerEntryRepository
 from src.ledger.schemas import LedgerEntryResponseSchema, PayoutResponseSchema
+from src.audit import service as audit
 
 PLATFORM_CLEARING_ACCOUNT = "platform_clearing"
 PLATFORM_REVENUE_ACCOUNT = "platform_revenue"
@@ -139,6 +140,12 @@ class LedgerService:
                 total_payout += payout_amount
                 total_fee += fee
                 settled_count += 1
+
+            if settled_count:
+                audit.record(db, "payout.settled", actor_id=requesting_user_id,
+                             target_type="event", target_id=event_id,
+                             details={"transactions": settled_count,
+                                      "payout": str(total_payout), "fee": str(total_fee)})
 
         return PayoutResponseSchema(
             event_id=event_id,

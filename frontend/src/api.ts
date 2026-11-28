@@ -1,6 +1,6 @@
 import type {
   Analytics, CheckIn, CheckoutSummary, EventItem, EventReservation, MyReservation,
-  PaymentConfig, Payout, QueueStatus, RazorpayOrder, Reservation, Role, Session, TicketType, User,
+  AuditEvent, PaymentConfig, Payout, QueueStatus, RazorpayOrder, Reservation, Role, Session, TicketType, User,
 } from "./types";
 
 const BASE = "/api/v1";
@@ -112,6 +112,7 @@ export const api = {
     request<WebToken>("/auth/login", { method: "POST", body: { email, password } }),
   logout: () => request<void>("/auth/logout", { method: "POST" }),
   sessions: () => request<Session[]>("/auth/sessions"),
+  activity: () => request<AuditEvent[]>("/auth/activity"),
   revokeSession: (id: string) => request<void>(`/auth/sessions/${id}`, { method: "DELETE" }),
   requestPasswordReset: (email: string) =>
     request<{ detail: string }>("/auth/password-reset/request", { method: "POST", body: { email } }),
