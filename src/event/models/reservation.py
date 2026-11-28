@@ -67,7 +67,8 @@ class Reservation(AbstractBaseModel):
 
     @property
     def is_expired(self) -> bool:
-        return datetime.now(timezone.utc) > self.expires_at
+        # The column is naive UTC.
+        return datetime.now(timezone.utc).replace(tzinfo=None) > self.expires_at
 
     def mark_as_completed(self, reservation_status) -> None:
         self.status = reservation_status

@@ -1,5 +1,5 @@
 import uuid
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from src.core.db import DbSession
 from src.core.logger import logger
 from src.event.models.event import Ticket
@@ -45,6 +45,10 @@ class TicketRepository:
         except Exception as e:
             logger.exception(str(f"Error: {e}"))
             raise e
+
+    @staticmethod
+    def delete_by_reservation_id(db: DbSession, reservation_id: uuid.UUID) -> None:
+        db.execute(delete(Ticket).where(Ticket.reservation_id == reservation_id))
 
     @staticmethod
     def get_tickets_by_reservation(reservation_id: uuid.UUID, db: DbSession):

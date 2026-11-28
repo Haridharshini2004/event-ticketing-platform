@@ -20,9 +20,10 @@ router = APIRouter(prefix="/events")
 @router.post("/")
 async def create_events(
     db: DbSession,
-    payload: EventSchema
+    payload: EventSchema,
+    current_user: CurrentUser,
 ) -> EventResponseSchema:
-    return EventService.create_events(db, payload)
+    return EventService.create_events(db, payload, current_user.id)
 
 
 @router.get("/")
@@ -31,23 +32,26 @@ async def get_events(db: DbSession) -> list[EventResponseSchema]:
 
 
 @router.get("/{event_id}")
-async def get_event(db: DbSession, event_id) -> EventResponseSchema:
+async def get_event(db: DbSession, event_id: UUID) -> EventResponseSchema:
     return EventService.get_event(db, event_id)
 
 
 @router.patch("/{event_id}")
 async def update_event(
-    db: DbSession, event: UpdateEventSchema, event_id
+    db: DbSession, event: UpdateEventSchema, event_id: UUID,
+    current_user: CurrentUser,
 ) -> EventResponseSchema:
-    return EventService.update_event(db, event, event_id)
+    return EventService.update_event(db, event, event_id, current_user.id)
 
 
 @router.post("/{event_id}/ticket_types")
 async def create_ticket_types(
     db: DbSession,
     event_id: UUID,
-    payload: TicketTypeSchema
+    payload: TicketTypeSchema,
+    current_user: CurrentUser,
 ) -> TicketTypeResponseSchema:
+    EventService.get_owned_event(db, event_id, current_user.id)
     return TicketTypeService.create_ticket_types(db, event_id, payload)
 
 
@@ -73,8 +77,10 @@ async def update_ticket_type(
     db: DbSession,
     ticket_type: UpdateTicketTypeSchema,
     event_id: UUID,
-    ticket_type_id
+    ticket_type_id: UUID,
+    current_user: CurrentUser,
 ) -> TicketTypeResponseSchema:
+    EventService.get_owned_event(db, event_id, current_user.id)
     return TicketTypeService.update_ticket_type(db, ticket_type, event_id, ticket_type_id)
 
 

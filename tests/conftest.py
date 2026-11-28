@@ -27,6 +27,7 @@ with _admin.connect() as conn:
 
 import src.ledger.models  # noqa: E402,F401
 from src.account.models import Role, User  # noqa: E402
+from src.auth.services import AuthService  # noqa: E402
 from src.core.db import SessionLocal, engine  # noqa: E402
 from src.core.models import Base, DataLookup  # noqa: E402
 from src.core.redis import redis_client  # noqa: E402
@@ -36,6 +37,7 @@ from src.event.services.ticket_type import TicketTypeService  # noqa: E402
 
 LOOKUPS = [
     ("reservation_status", "reservation_status_confirmed"),
+    ("reservation_status", "reservation_status_canceled"),
     ("reservation_status", "reservation_status_completed"),
     ("ticket_status", "ticket_status_active"),
     ("ticket_status", "ticket_status_sold"),
@@ -81,3 +83,19 @@ def make_sale():
                 user=SimpleNamespace(id=user.id), event_id=event.id,
                 ticket_type_id=ticket_type.id)
     return _make
+
+
+@pytest.fixture
+def client():
+    from fastapi.testclient import TestClient
+    from src.main import app
+    return TestClient(app)
+
+
+@pytest.fixture
+def auth():
+    """Authorization headers for a user id."""
+    def _headers(user_id):
+        token = AuthService.create_access_token(user_id)
+        return {"Authorization": f"Bearer {token}"}
+    return _headers

@@ -56,5 +56,8 @@ async def purchase_tickets(
 
 
 @router.get("/{reservation_id}/checkout")
-def calculate_total_payment(db: DbSession, reservation_id: UUID):
-    return ReservationService.calculate_total_payment(db, reservation_id)
+def calculate_total_payment(
+    db: DbSession, reservation_id: UUID, current_user: CurrentUser
+):
+    return ReservationService.calculate_total_payment(
+        db, reservation_id, current_user.id)

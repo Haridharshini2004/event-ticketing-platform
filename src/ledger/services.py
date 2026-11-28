@@ -1,6 +1,7 @@
 import uuid
 from decimal import Decimal
 
+from src.account.repositories import UserRepository
 from src.core.db import DbSession, atomic_transaction
 from src.core.exceptions import InternalInvariantError, NotFoundException
 from src.event.models.event import Event
@@ -142,20 +143,25 @@ class LedgerService:
         )
 
     @staticmethod
-    def get_balance(db: DbSession, account_id: uuid.UUID) -> Decimal:
+    def _check_access(db: DbSession, account_id: uuid.UUID, user_id: uuid.UUID) -> None:
         account = LedgerAccountRepository.get_by_id(db, account_id)
-        if not account:
+        user = UserRepository.get_user_by_id(db, user_id)
+        if not account or not (account.owner_id == user_id or user.is_superuser):
             raise NotFoundException("Ledger account not found.")
+
+    @staticmethod
+    def get_balance(
+        db: DbSession, account_id: uuid.UUID, user_id: uuid.UUID
+    ) -> Decimal:
+        LedgerService._check_access(db, account_id, user_id)
 
         return LedgerEntryRepository.get_balance(db, account_id)
 
     @staticmethod
     def get_entries(
-        db: DbSession, account_id: uuid.UUID
+        db: DbSession, account_id: uuid.UUID, user_id: uuid.UUID
     ) -> list[LedgerEntryResponseSchema]:
-        account = LedgerAccountRepository.get_by_id(db, account_id)
-        if not account:
-            raise NotFoundException("Ledger account not found.")
+        LedgerService._check_access(db, account_id, user_id)
 
         entries = LedgerEntryRepository.get_for_account(db, account_id)
         return [LedgerEntryResponseSchema.model_validate(e) for e in entries]

@@ -5,6 +5,7 @@ from src.account.dependencies import CurrentUser
 from src.core.config import settings
 from src.core.db import DbSession, atomic_transaction
 from src.core.exceptions import (
+    BadRequestException,
     IdempotencyConflictException,
     InternalInvariantError,
     NoEnoughTicketException,
@@ -302,13 +303,14 @@ class ReservationService:
     @staticmethod
     def calculate_total_payment(
         db: DbSession,
-        reservation_id: uuid.UUID
+        reservation_id: uuid.UUID,
+        user_id: uuid.UUID,
     ) -> CheckoutSummaryResponseSchema:
         reservation: Reservation | None = ReservationRepository.get_reservation_by_id(
             db,
             reservation_id
         )
-        if not reservation:
+        if not reservation or reservation.user_id != user_id:
             raise NotFoundException("Reservation not found.")
 
         ticket_type: TicketType = reservation.ticket_type
@@ -377,11 +379,19 @@ class ReservationService:
             # requests carrying different Idempotency-Keys.
             reservation = ReservationRepository.get_reservation_for_update(
                 db, reservation_id)
-            if not reservation:
+            if not reservation or reservation.user_id != current_user.id:
                 raise NotFoundException("Reservation not found.")
             if reservation.status_id == reservation_status.id:
                 raise IdempotencyConflictException(
                     "This reservation has already been paid.")
+            if (reservation.status.value != ReservationStatuses.CONFIRMED.value
+                    or reservation.is_expired):
+                raise BadRequestException("This reservation has expired.")
+
+            # The server decides the price; the client only confirms it.
+            amount_due = reservation.ticket_type.price * reservation.ticket_quantity
+            if payload.amount != amount_due:
+                raise BadRequestException(f"Amount must be exactly {amount_due}.")
 
             instance: Transaction = TransactionRepository.create(
                 db, serialized_data)
@@ -403,6 +413,34 @@ class ReservationService:
             db.refresh(instance)
 
             return PurchaseResponseSchema.model_validate(instance)
+
+    @staticmethod
+    def release_expired_reservations(db: DbSession) -> int:
+        """Cancels unpaid reservations past expiry and returns their seats."""
+        confirmed, canceled = (
+            DataLookupRepository.get_status_by_type(
+                db, RESERVATION_STATUS_TYPE, status.value)
+            for status in (ReservationStatuses.CONFIRMED, ReservationStatuses.CANCELED)
+        )
+        if not confirmed or not canceled:
+            raise InternalInvariantError("Reservation status DataLookup not found.")
+
+        released: list[tuple[uuid.UUID, int]] = []
+        with atomic_transaction(db):
+            for reservation in ReservationRepository.lock_expired(db, confirmed.id):
+                TicketRepository.delete_by_reservation_id(db, reservation.id)
+                reservation.status = canceled
+                TicketTypeRepository.release_tickets(
+                    db, reservation.ticket_type_id, reservation.ticket_quantity)
+                released.append(
+                    (reservation.ticket_type_id, reservation.ticket_quantity))
+
+        # Only after the DB commit, so Redis never runs ahead of it.
+        for ticket_type_id, quantity in released:
+            if StockService.read(ticket_type_id) is not None:
+                StockService.increment(ticket_type_id, quantity)
+
+        return len(released)
 
     @staticmethod
     def get_transactions(

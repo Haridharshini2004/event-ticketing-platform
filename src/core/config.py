@@ -45,7 +45,8 @@ class Settings(BaseSettings):
 
     IDEMPOTENCY_KEY_TTL_SECONDS: int = 24 * 60 * 60
 
-    model_config = SettingsConfigDict(env_file=".env")
+    # "ignore": .env also carries variables meant for compose, not the app.
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
 settings = Settings()  # type: ignore

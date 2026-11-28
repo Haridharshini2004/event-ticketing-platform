@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 from sqlalchemy import select
@@ -50,6 +51,22 @@ class ReservationRepository:
             Reservation, reservation_id,
             with_for_update=True, populate_existing=True,
         )
+
+    @staticmethod
+    def lock_expired(
+        db: DbSession, confirmed_status_id: UUID, limit: int = 100
+    ) -> list[Reservation]:
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        return list(db.scalars(
+            select(Reservation)
+            .where(
+                Reservation.status_id == confirmed_status_id,
+                Reservation.expires_at < now,
+            )
+            .limit(limit)
+            # skip_locked: leave a reservation that is being paid right now.
+            .with_for_update(skip_locked=True)
+        ))
 
     @staticmethod
     def get_reservation_by_id(

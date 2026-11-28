@@ -14,17 +14,17 @@ router = APIRouter(prefix="/ledger", tags=["Ledger"])
 
 @router.get("/accounts/{account_id}/balance")
 async def get_account_balance(
-    db: DbSession, account_id: uuid.UUID
+    db: DbSession, account_id: uuid.UUID, current_user: CurrentUser
 ) -> LedgerAccountBalanceResponseSchema:
-    balance = LedgerService.get_balance(db, account_id)
+    balance = LedgerService.get_balance(db, account_id, current_user.id)
     return LedgerAccountBalanceResponseSchema(account_id=account_id, balance=balance)
 
 
 @router.get("/accounts/{account_id}/entries")
 async def get_account_entries(
-    db: DbSession, account_id: uuid.UUID
+    db: DbSession, account_id: uuid.UUID, current_user: CurrentUser
 ) -> list[LedgerEntryResponseSchema]:
-    return LedgerService.get_entries(db, account_id)
+    return LedgerService.get_entries(db, account_id, current_user.id)
 
 
 @router.post("/events/{event_id}/payouts")

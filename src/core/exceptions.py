@@ -22,6 +22,18 @@ class NoEnoughTicketException(Exception):
         super().__init__(self.message)
 
 
+class BadRequestException(Exception):
+    def __init__(self, message: str = "Bad request.") -> None:
+        self.message: str = message
+        super().__init__(self.message)
+
+
+class ForbiddenException(Exception):
+    def __init__(self, message: str = "Not allowed.") -> None:
+        self.message: str = message
+        super().__init__(self.message)
+
+
 class IdempotencyConflictException(Exception):
     def __init__(self, message: str = "Idempotency-Key conflict.") -> None:
         self.message: str = message
@@ -80,6 +92,13 @@ def register_global_exceptions(app: Callable) -> None:
             status_code=status.HTTP_409_CONFLICT,
             content={"detail": exc.message}
         )
+
+    @app.exception_handler(BadRequestException)
+    @app.exception_handler(ForbiddenException)
+    def client_error_exception_handler(request: Request, exc) -> JSONResponse:
+        logger.info(f"{exc.message}")
+        code = 403 if isinstance(exc, ForbiddenException) else 400
+        return JSONResponse(status_code=code, content={"detail": exc.message})
 
     @app.exception_handler(InternalInvariantError)
     def internal_invariant_exception_handler(

@@ -1,14 +1,14 @@
 import uuid
 from decimal import Decimal
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from src.account.schemas import UserResponseSchema
 from src.core.schemas import BaseResponseSchema, DataLookupResponseSchema
 from src.event.schemas.ticket import TicketTypeSchema
 
 
 class ReservationSchema(BaseModel):
-    ticket_quantity: int
+    ticket_quantity: int = Field(gt=0, le=10)
     ticket_type_id: uuid.UUID
 
     model_config: ConfigDict = {

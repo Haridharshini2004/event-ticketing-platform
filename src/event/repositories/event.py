@@ -141,6 +141,14 @@ class TicketTypeRepository:
         return result.rowcount == 1
 
     @staticmethod
+    def release_tickets(db: DbSession, ticket_type_id: UUID, quantity: int) -> None:
+        db.execute(
+            update(TicketType)
+            .where(TicketType.id == ticket_type_id)
+            .values(remaining_tickets=TicketType.remaining_tickets + quantity)
+        )
+
+    @staticmethod
     def update_ticket_type(
             db: DbSession,
             serialized_data: dict[str, Any],
