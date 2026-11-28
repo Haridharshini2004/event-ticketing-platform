@@ -81,3 +81,7 @@ class UserRepository:
         user: User | None = db.scalar(select(User).where(User.email == email))
 
         return user
+
+    @staticmethod
+    def get_user_by_username(db: DbSession, username: str) -> User | None:
+        return db.scalar(select(User).where(User.username == username))

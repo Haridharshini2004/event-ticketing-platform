@@ -138,3 +138,17 @@ def test_event_reservations_visible_to_organizer_only(make_sale, client, auth):
     assert client.get(url).status_code == 401
     assert client.get(url, headers=auth(buyer.user.id)).status_code == 404
     assert client.get(url, headers=auth(organizer.user.id)).status_code == 200
+
+
+def test_signup_validates_username_and_duplicates(client):
+    role_id = str(_make_role(True))
+    body = {"username": "dupe", "email": "dupe@example.com", "role_id": role_id,
+            "password": "password123", "confirm_password": "password123"}
+    assert client.post("/api/v1/account/users/",
+                       json={**body, "username": "waytoolongname"}).status_code == 422
+    assert client.post("/api/v1/account/users/", json=body).status_code == 201
+    dup_email = client.post("/api/v1/account/users/", json={**body, "username": "other"})
+    assert dup_email.status_code == 400 and "email" in dup_email.json()["detail"]
+    dup_name = client.post("/api/v1/account/users/",
+                           json={**body, "email": "other@example.com"})
+    assert dup_name.status_code == 400 and "username" in dup_name.json()["detail"]

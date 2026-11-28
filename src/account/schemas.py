@@ -34,6 +34,8 @@ class BaseUserSchema(BaseModel):
 
 
 class UserSchema(BaseUserSchema):
+    # Matches the users.username column; longer values used to 500.
+    username: str = Field(min_length=3, max_length=10, pattern=r"^[A-Za-z0-9_]+$")
     role_id: uuid.UUID
     password: str = Field(..., min_length=8, max_length=100)
     confirm_password: str = Field(..., min_length=8, max_length=100)

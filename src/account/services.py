@@ -113,6 +113,11 @@ class UserService:
                 detail="Passwords do not match.",
             )
 
+        if UserRepository.get_user_by_email(db, validated_data.email):
+            raise BadRequestException("This email is already registered.")
+        if UserRepository.get_user_by_username(db, validated_data.username):
+            raise BadRequestException("This username is taken.")
+
         role: Role | None = RoleRepository.get_role_by_id(
             db, validated_data.role_id)
         if not role or not role.self_assignable:

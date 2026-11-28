@@ -27,10 +27,14 @@ class ReservationResponseSchema(BaseModel, BaseResponseSchema):
 
 class CheckoutSummaryResponseSchema(BaseModel):
     reservation_id: uuid.UUID
+    event_id: uuid.UUID
+    event_name: str
     ticket_type: str
     quantity: int
     unit_price: Decimal
     total_price: Decimal
+    status: str
+    expires_at: datetime
 
 
 class PurchaseRequestSchema(BaseModel):

@@ -336,10 +336,14 @@ class ReservationService:
 
         return CheckoutSummaryResponseSchema(
             reservation_id=reservation_id,
+            event_id=reservation.event_id,
+            event_name=reservation.event.name,
             ticket_type=ticket_type.name,
             quantity=quantity,
             unit_price=unit_price,
-            total_price=total_price
+            total_price=total_price,
+            status=reservation.status.value.removeprefix("reservation_status_"),
+            expires_at=reservation.expires_at,
         )
 
     @staticmethod
