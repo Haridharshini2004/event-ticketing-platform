@@ -23,7 +23,7 @@ router = APIRouter(prefix="/events")
 
 
 @router.post("/")
-async def create_events(
+def create_events(
     db: DbSession,
     payload: EventSchema,
     current_user: CurrentUser,
@@ -32,17 +32,17 @@ async def create_events(
 
 
 @router.get("/")
-async def get_events(db: DbSession) -> list[EventResponseSchema]:
+def get_events(db: DbSession) -> list[EventResponseSchema]:
     return EventService.get_events(db)
 
 
 @router.get("/{event_id}")
-async def get_event(db: DbSession, event_id: UUID) -> EventResponseSchema:
+def get_event(db: DbSession, event_id: UUID) -> EventResponseSchema:
     return EventService.get_event(db, event_id)
 
 
 @router.patch("/{event_id}")
-async def update_event(
+def update_event(
     db: DbSession, event: UpdateEventSchema, event_id: UUID,
     current_user: CurrentUser,
 ) -> EventResponseSchema:
@@ -50,7 +50,7 @@ async def update_event(
 
 
 @router.post("/{event_id}/ticket_types")
-async def create_ticket_types(
+def create_ticket_types(
     db: DbSession,
     event_id: UUID,
     payload: TicketTypeSchema,
@@ -61,7 +61,7 @@ async def create_ticket_types(
 
 
 @router.get("/{event_id}/ticket_types")
-async def get_ticket_types(
+def get_ticket_types(
     db: DbSession,
     event_id: UUID
 ) -> list[TicketTypeResponseSchema]:
@@ -69,7 +69,7 @@ async def get_ticket_types(
 
 
 @router.get("/{event_id}/ticket_types/{ticket_type_id}")
-async def get_ticket_type(
+def get_ticket_type(
     db: DbSession,
     event_id: UUID,
     ticket_type_id
@@ -78,7 +78,7 @@ async def get_ticket_type(
 
 
 @router.patch("/{event_id}/ticket_types/{ticket_type_id}")
-async def update_ticket_type(
+def update_ticket_type(
     db: DbSession,
     ticket_type: UpdateTicketTypeSchema,
     event_id: UUID,
@@ -90,7 +90,7 @@ async def update_ticket_type(
 
 
 @router.post("/{event_id}/reservations")
-async def create_reservations(
+def create_reservations(
     db: DbSession,
     event_id: UUID,
     current_user: CurrentUser,
@@ -98,7 +98,7 @@ async def create_reservations(
     request: Request,
     idempotency_key: str = Header(..., alias="Idempotency-Key"),
 ) -> ReservationResponseSchema:
-    raw_body = await request.body()
+    raw_body = payload.model_dump_json().encode()
 
     response, _ = IdempotencyService.execute(
         f"{current_user.id}:{request.url.path}",
@@ -107,12 +107,13 @@ async def create_reservations(
         ReservationService.create_reservations,
         db, event_id, current_user, payload,
     )
+    db.close()  # don't hold a connection during response serialization
 
     return response
 
 
 @router.get("/{event_id}/reservations")
-async def get_Reservations(
+def get_Reservations(
     db: DbSession,
     event_id: UUID,
 ) -> list[ReservationResponseSchema]:

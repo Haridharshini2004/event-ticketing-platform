@@ -49,6 +49,13 @@ class Settings(BaseSettings):
     # Only for local testing; see src/webhook/security.py.
     WEBHOOK_ALLOW_PRIVATE_TARGETS: bool = False
 
+    # Per process. Keep (workers x (size + overflow)) under Postgres's
+    # max_connections.
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 10
+
+    EMAILS_ENABLED: bool = True
+
     IDEMPOTENCY_KEY_TTL_SECONDS: int = 24 * 60 * 60
 
     # "ignore": .env also carries variables meant for compose, not the app.

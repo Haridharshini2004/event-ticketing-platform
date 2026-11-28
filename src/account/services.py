@@ -179,4 +179,8 @@ class UserService:
         if not user:
             raise AuthenticationErrorException()
 
-        return UserResponseSchema.model_validate(user)
+        current_user = UserResponseSchema.model_validate(user)
+        # Hand the connection back before the endpoint waits for a worker
+        # thread; holding it there deadlocks the pool under load.
+        db.close()
+        return current_user

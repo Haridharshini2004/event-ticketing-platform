@@ -3,6 +3,7 @@ from fastapi import BackgroundTasks, Header, Request
 from fastapi.routing import APIRouter
 
 from src.account.dependencies import CurrentUser
+from src.core.config import settings
 from src.core.db import DbSession
 from src.core.idempotency import IdempotencyService
 
@@ -18,7 +19,7 @@ router = APIRouter(prefix="/reservations")
 
 
 @router.get("/me")
-async def get_my_reservations(
+def get_my_reservations(
     db: DbSession,
     current_user: CurrentUser
 ) -> list[ReservationResponseSchema]:
@@ -26,7 +27,7 @@ async def get_my_reservations(
 
 
 @router.post("/{reservation_id}/payments")
-async def purchase_tickets(
+def purchase_tickets(
     db: DbSession,
     current_user: CurrentUser,
     reservation_id: UUID,
@@ -35,7 +36,7 @@ async def purchase_tickets(
     request: Request,
     idempotency_key: str = Header(..., alias="Idempotency-Key"),
 ) -> PurchaseResponseSchema:
-    raw_body = await request.body()
+    raw_body = payload.model_dump_json().encode()
 
     response, was_replayed = IdempotencyService.execute(
         f"{current_user.id}:{request.url.path}",
@@ -44,8 +45,9 @@ async def purchase_tickets(
         ReservationService.purchase_tickets,
         db, current_user, reservation_id, payload,
     )
+    db.close()  # don't hold a connection during response serialization
 
-    if not was_replayed:
+    if not was_replayed and settings.EMAILS_ENABLED:
         bg_tasks.add_task(
             send_email,
             user_id=response["user_id"],

@@ -1,0 +1,20 @@
+# docker compose -f compose.yaml -f compose.loadtest.yaml ...
+services:
+  api:
+    # Several worker processes, so requests really do run in parallel.
+    command: uvicorn src.main:app --host 0.0.0.0 --port 8000 --workers 4 --no-access-log
+    environment:
+      STOCK_STRATEGY: ${STOCK_STRATEGY:-db_lock}
+      DB_POOL_SIZE: 8
+      DB_MAX_OVERFLOW: 12
+      EMAILS_ENABLED: "false"
+
+  locust:
+    image: locustio/locust:2.32.4
+    volumes:
+      - ./loadtests:/mnt/loadtests:ro
+    entrypoint: locust
+    command: >
+      -f /mnt/loadtests/locustfile.py --host http://api:8000
+      --headless --users 500 --spawn-rate 250 --run-time 3m --only-summary
+    profiles: [loadtest]

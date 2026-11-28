@@ -17,7 +17,7 @@ ACCESS_TOKEN_EXPIRE_MINUTES: int = settings.ACCESS_TOKEN_EXPIRE_MINUTES
 
 
 @router.post("/token")
-async def login_for_access_token(
+def login_for_access_token(
     db: DbSession,
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
 ) -> TokenSchema:

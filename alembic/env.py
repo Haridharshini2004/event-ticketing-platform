@@ -65,22 +65,8 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
 
     from sqlalchemy import create_engine
-    import re
-    # import os
-    from dotenv import load_dotenv
 
-    load_dotenv()
-
-    url_tokens = {
-        "DB_USER": settings.DB_USER,
-        "DB_PASS": settings.DB_PASS,
-        "DB_HOST": settings.DB_HOST,
-        "DB_NAME": settings.DB_NAME,
-    }
-
-    url = config.get_main_option("sqlalchemy.url")
-
-    url = re.sub(r"\${(.+?)}", lambda m: url_tokens[m.group(1)], url)
+    from src.core.db import url
 
     connectable = create_engine(url)
 
