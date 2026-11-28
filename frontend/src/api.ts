@@ -53,6 +53,10 @@ async function request<T>(path: string, opts: Options = {}): Promise<T> {
   if (res.status === 401 && auth) onUnauthorized();
   if (!res.ok) {
     const data = await res.json().catch(() => null);
+    if (res.status === 429) {
+      const wait = res.headers.get("Retry-After");
+      throw new ApiError(429, `${errorMessage(data, "Too many requests.")}${wait ? ` Try again in ${wait}s.` : ""}`);
+    }
     throw new ApiError(res.status, errorMessage(data, `Request failed (${res.status})`));
   }
   if (opts.raw) return (await res.blob()) as T;
@@ -66,11 +70,19 @@ export const api = {
       method: "POST", form: new URLSearchParams({ username: email, password }),
     }),
   me: () => request<User>("/account/users/profile"),
+  logoutEverywhere: () => request<void>("/auth/logout-all", { method: "POST" }),
+  changePassword: (current_password: string, new_password: string) =>
+    request<void>("/account/users/profile/password", { method: "POST", body: { current_password, new_password } }),
   roles: () => request<Role[]>("/account/roles/"),
   signup: (body: { username: string; email: string; password: string; confirm_password: string; role_id: string }) =>
     request<User>("/account/users/", { method: "POST", body }),
 
-  events: () => request<EventItem[]>("/events/"),
+  events: (params: { limit?: number; offset?: number; q?: string } = {}) => {
+    const query = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") query.set(k, String(v));
+    const qs = query.toString();
+    return request<EventItem[]>(`/events/${qs ? `?${qs}` : ""}`);
+  },
   myEvents: () => request<EventItem[]>("/events/mine"),
   event: (id: string) => request<EventItem>(`/events/${id}`),
   createEvent: (body: Omit<EventItem, "id" | "organizer_email">) =>

@@ -1,20 +1,49 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { Alert, Empty, Spinner } from "../components/ui";
 import { eventDate, eventGradient } from "../format";
-import { useLoad } from "../hooks";
+import type { EventItem } from "../types";
+
+const PAGE = 24;
 
 export default function Events() {
-  const { data, error, loading } = useLoad(api.events);
   const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
+  const [events, setEvents] = useState<EventItem[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const events = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (data ?? [])
-      .filter((e) => !q || [e.name, e.location, e.venue].some((f) => f.toLowerCase().includes(q)))
-      .sort((a, b) => a.start_time.localeCompare(b.start_time));
-  }, [data, query]);
+  // Debounce: search once typing pauses, not on every keystroke.
+  useEffect(() => {
+    const t = setTimeout(() => setSearch(query.trim()), 300);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  useEffect(() => {
+    let current = true; // ignore responses for an outdated search
+    setLoading(true);
+    setError(null);
+    api.events({ limit: PAGE, q: search })
+      .then((page) => { if (current) { setEvents(page); setHasMore(page.length === PAGE); } })
+      .catch((e: Error) => current && setError(e.message))
+      .finally(() => current && setLoading(false));
+    return () => { current = false; };
+  }, [search]);
+
+  async function loadMore() {
+    setLoading(true);
+    try {
+      const page = await api.events({ limit: PAGE, offset: events.length, q: search });
+      setEvents((prev) => [...prev, ...page]);
+      setHasMore(page.length === PAGE);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   return (
     <>
@@ -23,11 +52,10 @@ export default function Events() {
         <p>Seats are held for 15 minutes while you pay. No overselling, no double charges.</p>
         <input className="search" type="search" placeholder="Search by name, city or venue" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search events" />
       </section>
-      {loading && <Spinner label="Loading events" />}
       <Alert>{error}</Alert>
       {!loading && !error && events.length === 0 && (
-        <Empty title={query ? "No events match your search" : "No events yet"}>
-          {!query && <p className="muted">Organizers can create one from the Organizer page.</p>}
+        <Empty title={search ? "No events match your search" : "No upcoming events"}>
+          {!search && <p className="muted">Organizers can create one from the Organizer page.</p>}
         </Empty>
       )}
       <div className="grid">
@@ -44,6 +72,10 @@ export default function Events() {
           </Link>
         ))}
       </div>
+      {loading && <Spinner label="Loading events" />}
+      {hasMore && !loading && (
+        <div className="center load-more"><button className="btn btn-ghost" onClick={loadMore}>Load more events</button></div>
+      )}
     </>
   );
 }

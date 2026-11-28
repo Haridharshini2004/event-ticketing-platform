@@ -1,4 +1,5 @@
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { api } from "../api";
 import { useAuth } from "../auth";
 
 export default function Layout() {
@@ -22,6 +23,9 @@ export default function Layout() {
               <div className="nav-user">
                 <span className="nav-email" title={user.email}>{user.username}</span>
                 <button className="btn btn-ghost btn-sm" onClick={() => { logout(); navigate("/"); }}>Log out</button>
+                <button className="btn btn-ghost btn-sm nav-secondary" title="Sign out on every device" onClick={async () => {
+                  try { await api.logoutEverywhere(); } finally { logout(); navigate("/login"); }
+                }}>All devices</button>
               </div>
             ) : (
               <>
