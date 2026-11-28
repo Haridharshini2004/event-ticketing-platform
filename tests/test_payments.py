@@ -45,6 +45,8 @@ def gateway(monkeypatch):
         return dict(fake.payments[payment_id])
 
     def refund_payment(payment_id):
+        assert fake.payments[payment_id]["status"] != "refunded", "double refund"
+        fake.payments[payment_id]["status"] = "refunded"
         fake.refunds.append(payment_id)
         return {"id": f"rfnd_{next(ids)}"}
 
@@ -177,7 +179,11 @@ def test_second_payment_for_a_paid_order_is_refunded(gateway, make_sale, client,
 
     assert client.post(f"{base(rid)}/razorpay/verify", json=first,
                        headers=auth(sale.user.id)).status_code == 200
-    assert webhook(client, gateway.payments[second["razorpay_payment_id"]]).status_code == 200
+    captured = dict(gateway.payments[second["razorpay_payment_id"]])
+    assert webhook(client, captured).status_code == 200
+    assert gateway.refunds == [second["razorpay_payment_id"]]
+    # Razorpay delivers webhooks at least once; a duplicate must not refund again.
+    assert webhook(client, captured).status_code == 200
     assert gateway.refunds == [second["razorpay_payment_id"]]
     assert counts()[0] == 1
 

@@ -188,10 +188,12 @@ class PaymentService:
                     db.refresh(transaction)
                     response = PurchaseResponseSchema.model_validate(transaction)
 
-            if refund_reason and payment_id:
-                # Inside the order lock, so a concurrent call can't refund the
-                # same payment again. If the API call fails, everything rolls
-                # back and the webhook retry tries again.
+            # Inside the order lock, so a concurrent call can't refund the
+            # same payment again; asking Razorpay first also covers duplicate
+            # webhooks for an extra payment we don't track. If the API call
+            # fails, everything rolls back and the webhook retry tries again.
+            if (refund_reason and payment_id and
+                    RazorpayClient.fetch_payment(payment_id).get("status") != "refunded"):
                 refund = RazorpayClient.refund_payment(payment_id)
                 if order.provider_payment_id == payment_id:
                     order.provider_refund_id = refund.get("id")
