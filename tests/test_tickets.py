@@ -83,3 +83,24 @@ def test_organizer_sees_only_own_events_and_payment_config(make_sale, client, au
 
     config = client.get("/api/v1/payments/config").json()
     assert config == {"provider": "fake", "currency": "INR", "razorpay_key_id": ""}
+
+
+def test_emailed_qr_is_the_signed_entry_pass(make_sale, monkeypatch):
+    import asyncio
+    from src.event import background_tasks
+    sale = make_sale(stock=1)
+    paid = reserve(sale)
+    purchase(sale, paid)
+
+    encoded, sent = [], []
+    real_qr = background_tasks.generate_qr_code
+    monkeypatch.setattr(background_tasks, "generate_qr_code",
+                        lambda text: encoded.append(text) or real_qr(text))
+
+    async def capture(self, message, template_name=None):
+        sent.append(message)
+    monkeypatch.setattr(background_tasks.FastMail, "send_message", capture)
+
+    asyncio.run(background_tasks.send_email(sale.user.id, paid))
+    assert encoded == [pass_code(paid)]  # scannable at the door
+    assert sent[0].subject == "Your tickets" and len(sent[0].attachments) == 1

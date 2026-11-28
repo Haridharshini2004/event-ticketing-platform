@@ -7,7 +7,7 @@ from src.core.db import SessionLocal
 from src.core.logger import logger
 from src.core.config import settings
 from src.core.exceptions import NotFoundException
-from src.event.repositories.ticket import TicketRepository
+from src.event.services.ticket_pass import pass_code
 from src.event.utils import generate_qr_code
 
 
@@ -25,26 +25,11 @@ conf = ConnectionConfig(
 )
 
 
-def create_attachments(reservation_id):
-    with SessionLocal() as db:
-        tickets_data = TicketRepository.get_tickets_by_reservation(
-            reservation_id=reservation_id,
-            db=db
-        )
-        attachments = []
-        for i, ticket in enumerate(tickets_data):
-            ticket_info = f"Status ID: {ticket.status_id}, Event ID: {ticket.event_id}"
-
-            # Generate the QR code for each ticket
-            qr_image = generate_qr_code(ticket_info)
-
-            # Prepare UploadFile instances
-            upload_file = UploadFile(
-                file=qr_image,
-                filename=f"ticket_{i+1}.png"
-            )
-            attachments.append(upload_file)
-        return attachments
+def create_attachments(reservation_id) -> list[UploadFile]:
+    """The same signed entry pass the app shows, so the emailed QR works at
+    the door. One pass per reservation: check-in admits the whole booking."""
+    qr_image = generate_qr_code(pass_code(reservation_id))
+    return [UploadFile(file=qr_image, filename="ticket.png")]
 
 
 def get_user_email(user_id: UUID) -> str:
@@ -60,10 +45,12 @@ async def send_email(user_id: UUID, reservation_id) -> dict[str, str]:
     attachements = create_attachments(reservation_id)
     recipient: EmailStr = get_user_email(user_id)
     message = MessageSchema(
-        subject="Test Email",
+        subject="Your tickets",
         recipients=[recipient],
         attachments=attachements,
-        body="This is a test email from FastAPI!",
+        body=("Thanks for your booking! Your entry pass is attached.\n"
+              "Show the QR code at the door; it admits your whole booking once.\n"
+              "You can also open it any time from My tickets."),
         subtype=MessageType.plain,
     )
 
