@@ -2,8 +2,10 @@ from decimal import Decimal
 import uuid
 from typing import Any
 from src.account.dependencies import CurrentUser
+from src.core.config import settings
 from src.core.db import DbSession, atomic_transaction
 from src.core.exceptions import (
+    IdempotencyConflictException,
     InternalInvariantError,
     NoEnoughTicketException,
     NotFoundException,
@@ -16,6 +18,8 @@ from src.event.repositories.event import TicketTypeRepository
 from src.event.repositories.reservation import ReservationRepository
 from src.event.repositories.ticket import TicketRepository
 from src.event.repositories.transaction import TransactionRepository
+from src.event.services.stock import StockService, StockDecrementResult
+from src.ledger.services import LedgerService
 from src.event.schemas.reservation import (
     CheckoutSummaryResponseSchema,
     PurchaseRequestSchema,
@@ -160,6 +164,29 @@ class ReservationService:
             raise InternalInvariantError(
                 "TicketStatuses.ACTIVE DataLookup not found.")
 
+        # Two interchangeable concurrency strategies for the same
+        # invariant (never sell more than remaining_tickets) — see
+        # settings.STOCK_STRATEGY for the trade-off.
+        if settings.STOCK_STRATEGY == "redis_atomic":
+            return ReservationService._create_tickets_redis_atomic(
+                db, reservation_id, event_id, ticket_type_id,
+                ticket_quantity, ticket_status.id
+            )
+
+        return ReservationService._create_tickets_db_lock(
+            db, reservation_id, event_id, ticket_type_id,
+            ticket_quantity, ticket_status.id
+        )
+
+    @staticmethod
+    def _create_tickets_db_lock(
+        db: DbSession,
+        reservation_id: uuid.UUID,
+        event_id: uuid.UUID,
+        ticket_type_id: uuid.UUID,
+        ticket_quantity: int,
+        ticket_status_id: uuid.UUID,
+    ) -> list[Ticket]:
         t_type: TicketType | None = TicketTypeRepository.get_ticket_type(
             db=db,
             event_id=event_id,
@@ -183,11 +210,71 @@ class ReservationService:
             event_id,
             reservation_id,
             ticket_quantity,
-            ticket_status.id,
+            ticket_status_id,
             ticket_type_id
         )
 
         t_type.update_remaining_tickets(ticket_quantity)
+
+        return tickets
+
+    @staticmethod
+    def _create_tickets_redis_atomic(
+        db: DbSession,
+        reservation_id: uuid.UUID,
+        event_id: uuid.UUID,
+        ticket_type_id: uuid.UUID,
+        ticket_quantity: int,
+        ticket_status_id: uuid.UUID,
+    ) -> list[Ticket]:
+        # No row lock needed here: Redis is what rejects overselling, so
+        # this read is just for existence + a seed value if Redis is empty.
+        t_type: TicketType | None = TicketTypeRepository.get_ticket_type(
+            db=db,
+            event_id=event_id,
+            ticket_type_id=ticket_type_id,
+        )
+
+        if not t_type:
+            raise NotFoundException("Ticket type not found.")
+
+        decrement_result = StockService.try_decrement(
+            ticket_type_id, ticket_quantity)
+
+        if decrement_result == StockDecrementResult.NOT_SEEDED:
+            StockService.seed_if_missing(
+                ticket_type_id, t_type.remaining_tickets)
+            decrement_result = StockService.try_decrement(
+                ticket_type_id, ticket_quantity)
+
+        if decrement_result == StockDecrementResult.NOT_SEEDED:
+            raise InternalInvariantError(
+                "Stock counter could not be seeded.")
+
+        if decrement_result == StockDecrementResult.INSUFFICIENT_STOCK:
+            raise NoEnoughTicketException(
+                f"No enough tickets available. Only {t_type.remaining_tickets} left."
+            )
+
+        try:
+            tickets: list[Ticket] = TicketRepository.create(
+                db,
+                event_id,
+                reservation_id,
+                ticket_quantity,
+                ticket_status_id,
+                ticket_type_id
+            )
+
+            if not TicketTypeRepository.decrement_remaining_tickets(
+                db, ticket_type_id, ticket_quantity
+            ):
+                raise NoEnoughTicketException()
+        except Exception:
+            # The DB write failed/rolled back — give the tickets back to
+            # Redis so it doesn't stay permanently lower than the DB.
+            StockService.increment(ticket_type_id, ticket_quantity)
+            raise
 
         return tickets
 
@@ -286,6 +373,16 @@ class ReservationService:
                 "TicketStatuses.SOLD is missed in the DataLookup.")
 
         with atomic_transaction(db):
+            # Lock the reservation so it can't be paid twice, even by two
+            # requests carrying different Idempotency-Keys.
+            reservation = ReservationRepository.get_reservation_for_update(
+                db, reservation_id)
+            if not reservation:
+                raise NotFoundException("Reservation not found.")
+            if reservation.status_id == reservation_status.id:
+                raise IdempotencyConflictException(
+                    "This reservation has already been paid.")
+
             instance: Transaction = TransactionRepository.create(
                 db, serialized_data)
 
@@ -298,6 +395,10 @@ class ReservationService:
                 reservation_id,
                 sold_ticket_status.id
             )
+
+            # Same atomic_transaction as the purchase itself — a completed
+            # transaction can never exist without its ledger entries.
+            LedgerService.record_purchase(db, instance)
 
             db.refresh(instance)
 

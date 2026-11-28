@@ -1,6 +1,6 @@
 from typing import Any
 from uuid import UUID
-from sqlalchemy import select
+from sqlalchemy import select, update
 from src.account.models import User
 from src.core.db import DbSession
 from src.core.logger import logger
@@ -98,7 +98,11 @@ class TicketTypeRepository:
                     TicketType.id == ticket_type_id,
                     TicketType.event_id == event_id
                 )
-                .with_for_update()  # row-locking happens here
+                # FOR NO KEY UPDATE: still serializes stock updates, but doesn't
+                # deadlock with the FK share lock a reservation insert holds.
+                .with_for_update(key_share=True)
+                # Refresh an already-loaded object with the locked values.
+                .execution_options(populate_existing=True)
             )
         else:
             t_type: TicketType | None = db.scalar(
@@ -110,6 +114,31 @@ class TicketTypeRepository:
             )
 
         return t_type
+
+    @staticmethod
+    def decrement_remaining_tickets(
+        db: DbSession,
+        ticket_type_id: UUID,
+        quantity: int,
+    ) -> bool:
+        """A relative `remaining_tickets = remaining_tickets - qty` update.
+        Safe to call without `with_for_update()`: a single UPDATE statement
+        is itself serialized by Postgres at the row level, so this can't
+        lose a concurrent decrement the way a read-then-write-back-a-literal
+        update could. Used by the redis_atomic stock strategy, where Redis
+        (not a DB row lock) is what rejects overselling before this runs.
+        """
+        result = db.execute(
+            update(TicketType)
+            .where(
+                TicketType.id == ticket_type_id,
+                # Backstop in case the Redis counter has drifted high.
+                TicketType.remaining_tickets >= quantity,
+            )
+            .values(remaining_tickets=TicketType.remaining_tickets - quantity)
+        )
+
+        return result.rowcount == 1
 
     @staticmethod
     def update_ticket_type(

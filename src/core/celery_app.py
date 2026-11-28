@@ -27,6 +27,13 @@ celery_app.conf.update(
 # admission, idempotency-key cleanup) as they're added.
 celery_app.autodiscover_tasks(["src.webhook", "src.event", "src.core"])
 
+celery_app.conf.beat_schedule = {
+    "reconcile-stock-counters": {
+        "task": "event.reconcile_stock_counters",
+        "schedule": 30.0,
+    },
+}
+
 
 @before_task_publish.connect
 def _attach_request_id(headers: dict | None = None, **_kwargs) -> None:

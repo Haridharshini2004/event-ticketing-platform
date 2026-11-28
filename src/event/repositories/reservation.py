@@ -42,6 +42,16 @@ class ReservationRepository:
         return result
     
     @staticmethod
+    def get_reservation_for_update(
+        db: DbSession,
+        reservation_id: UUID
+    ) -> Reservation | None:
+        return db.get(
+            Reservation, reservation_id,
+            with_for_update=True, populate_existing=True,
+        )
+
+    @staticmethod
     def get_reservation_by_id(
         db: DbSession,
         reservation_id: UUID

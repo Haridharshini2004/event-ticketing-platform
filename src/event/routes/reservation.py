@@ -1,9 +1,10 @@
 from uuid import UUID
-from fastapi import BackgroundTasks
+from fastapi import BackgroundTasks, Header, Request
 from fastapi.routing import APIRouter
 
 from src.account.dependencies import CurrentUser
 from src.core.db import DbSession
+from src.core.idempotency import IdempotencyService
 
 from src.event.background_tasks import send_email
 from src.event.schemas.reservation import ReservationResponseSchema
@@ -30,16 +31,26 @@ async def purchase_tickets(
     current_user: CurrentUser,
     reservation_id: UUID,
     payload: PurchaseRequestSchema,
-    bg_tasks: BackgroundTasks
+    bg_tasks: BackgroundTasks,
+    request: Request,
+    idempotency_key: str = Header(..., alias="Idempotency-Key"),
 ) -> PurchaseResponseSchema:
-    response = ReservationService.purchase_tickets(
-        db, current_user, reservation_id, payload)
+    raw_body = await request.body()
 
-    bg_tasks.add_task(
-        send_email,
-        user_id=response.user_id,
-        reservation_id=response.reservation_id
+    response, was_replayed = IdempotencyService.execute(
+        f"{current_user.id}:{request.url.path}",
+        idempotency_key,
+        raw_body,
+        ReservationService.purchase_tickets,
+        db, current_user, reservation_id, payload,
     )
+
+    if not was_replayed:
+        bg_tasks.add_task(
+            send_email,
+            user_id=response["user_id"],
+            reservation_id=response["reservation_id"]
+        )
 
     return response
 

@@ -1,9 +1,10 @@
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import ScalarResult, select
 
 from src.core.db import DbSession
-from src.event.models.reservation import Transaction
+from src.event.models.reservation import Reservation, Transaction
 
 
 class TransactionRepository:
@@ -39,3 +40,18 @@ class TransactionRepository:
         return db.scalars(
             select(Transaction)
         )
+
+    @staticmethod
+    def get_completed_transactions_for_event(
+        db: DbSession,
+        event_id: UUID,
+        payment_status_id: UUID,
+    ) -> list[Transaction]:
+        return list(db.scalars(
+            select(Transaction)
+            .join(Reservation, Transaction.reservation_id == Reservation.id)
+            .where(
+                Reservation.event_id == event_id,
+                Transaction.payment_status_id == payment_status_id,
+            )
+        ))

@@ -4,6 +4,7 @@ from src.core.db import DbSession
 from src.core.exceptions import NotFoundException
 from src.event.repositories.event import TicketTypeRepository
 from src.event.schemas.ticket import TicketTypeSchema, TicketTypeResponseSchema
+from src.event.services.stock import StockService
 
 from src.event.models.event import TicketType
 
@@ -25,6 +26,10 @@ class TicketTypeService:
         serialized_data["event_id"] = event_id
 
         instance: TicketType = TicketTypeRepository.create(db, serialized_data)
+
+        # Keep the Redis mirror in sync regardless of the active
+        # STOCK_STRATEGY, so flipping the toggle later needs no backfill.
+        StockService.seed(instance.id, instance.remaining_tickets)
 
         return TicketTypeResponseSchema.model_validate(instance)
 
@@ -74,5 +79,8 @@ class TicketTypeService:
             raise NotFoundException("Ticket Type with a given id not found.")
 
         result: TicketType = TicketTypeRepository.update_ticket_type(db, serialized_data, ticket_type_obj )
+
+        if "remaining_tickets" in serialized_data or "total_tickets" in serialized_data:
+            StockService.seed(result.id, result.remaining_tickets)
 
         return TicketTypeResponseSchema.model_validate(result)

@@ -1,7 +1,9 @@
 from uuid import UUID
+from fastapi import Header, Request
 from fastapi.routing import APIRouter
 from src.account.dependencies import CurrentUser
 from src.core.db import DbSession
+from src.core.idempotency import IdempotencyService
 from src.event.schemas.event import EventSchema, EventResponseSchema, UpdateEventSchema
 from src.event.schemas.reservation import (
      ReservationResponseSchema,
@@ -81,9 +83,21 @@ async def create_reservations(
     db: DbSession,
     event_id: UUID,
     current_user: CurrentUser,
-    payload: ReservationSchema
+    payload: ReservationSchema,
+    request: Request,
+    idempotency_key: str = Header(..., alias="Idempotency-Key"),
 ) -> ReservationResponseSchema:
-    return ReservationService.create_reservations(db,  event_id, current_user, payload)
+    raw_body = await request.body()
+
+    response, _ = IdempotencyService.execute(
+        f"{current_user.id}:{request.url.path}",
+        idempotency_key,
+        raw_body,
+        ReservationService.create_reservations,
+        db, event_id, current_user, payload,
+    )
+
+    return response
 
 
 @router.get("/{event_id}/reservations")

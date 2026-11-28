@@ -1,0 +1,83 @@
+"""Tests need real Postgres and Redis (row locks and Lua scripts are the
+things under test). They use their own database and Redis DB:
+
+    docker compose exec api pytest
+"""
+import os
+import uuid
+from types import SimpleNamespace
+
+# Must be set before anything under src/ reads settings.
+os.environ["DB_NAME"] = "event_ticketing_test"
+os.environ["REDIS_URL"] = os.environ.get("TEST_REDIS_URL", "redis://redis:6379/15")
+
+import pytest
+from sqlalchemy import create_engine, text
+
+from src.core.config import settings
+
+_admin = create_engine(
+    f"postgresql://{settings.DB_USER}:{settings.DB_PASS}@{settings.DB_HOST}/postgres",
+    isolation_level="AUTOCOMMIT",
+)
+with _admin.connect() as conn:
+    if not conn.scalar(text("SELECT 1 FROM pg_database WHERE datname = :n"),
+                       {"n": settings.DB_NAME}):
+        conn.execute(text(f"CREATE DATABASE {settings.DB_NAME}"))
+
+import src.ledger.models  # noqa: E402,F401
+from src.account.models import Role, User  # noqa: E402
+from src.core.db import SessionLocal, engine  # noqa: E402
+from src.core.models import Base, DataLookup  # noqa: E402
+from src.core.redis import redis_client  # noqa: E402
+from src.event.models.event import Event  # noqa: E402
+from src.event.schemas.ticket import TicketTypeSchema  # noqa: E402
+from src.event.services.ticket_type import TicketTypeService  # noqa: E402
+
+LOOKUPS = [
+    ("reservation_status", "reservation_status_confirmed"),
+    ("reservation_status", "reservation_status_completed"),
+    ("ticket_status", "ticket_status_active"),
+    ("ticket_status", "ticket_status_sold"),
+    ("transaction_payment_status_type", "transaction_payment_status_completed"),
+]
+
+
+@pytest.fixture(autouse=True)
+def clean_state():
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    redis_client.flushdb()
+    with SessionLocal() as db:
+        db.add_all(DataLookup(type=t, value=v, name=v, description="", remark="")
+                   for t, v in LOOKUPS)
+        db.commit()
+    yield
+
+
+@pytest.fixture
+def make_sale():
+    """Creates an organizer, an event, and one ticket type with `stock` seats."""
+    def _make(stock: int) -> SimpleNamespace:
+        with SessionLocal() as db:
+            role = Role(name="r", code="R")
+            db.add(role)
+            db.flush()
+            suffix = uuid.uuid4().hex[:6]
+            user = User(username=f"u{suffix}", email=f"{suffix}@example.com",
+                        role_id=role.id, password="x")
+            db.add(user)
+            db.flush()
+            event = Event(name="e", organizer_id=user.id, description="d",
+                          location="l", venue="v", total_tickets=stock,
+                          start_time="2027-01-01T10:00:00",
+                          end_time="2027-01-01T12:00:00")
+            db.add(event)
+            db.commit()
+            ticket_type = TicketTypeService.create_ticket_types(
+                db, event.id, TicketTypeSchema(
+                    name="GA", description="d", price=10, total_tickets=stock))
+            return SimpleNamespace(
+                user=SimpleNamespace(id=user.id), event_id=event.id,
+                ticket_type_id=ticket_type.id)
+    return _make

@@ -22,6 +22,12 @@ class NoEnoughTicketException(Exception):
         super().__init__(self.message)
 
 
+class IdempotencyConflictException(Exception):
+    def __init__(self, message: str = "Idempotency-Key conflict.") -> None:
+        self.message: str = message
+        super().__init__(self.message)
+
+
 class InternalInvariantError(Exception):
     """Raised when the backend hits an unexpected
     state that shouldn't happen in production."""
@@ -64,6 +70,16 @@ def register_global_exceptions(app: Callable) -> None:
     ) -> JSONResponse:
         logger.info(f"{exc.message}")
         return JSONResponse(status_code=409, content={"detail": exc.message})
+
+    @app.exception_handler(IdempotencyConflictException)
+    def idempotency_conflict_exception_handler(
+        request: Request, exc: IdempotencyConflictException
+    ) -> JSONResponse:
+        logger.info(f"{exc.message}")
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={"detail": exc.message}
+        )
 
     @app.exception_handler(InternalInvariantError)
     def internal_invariant_exception_handler(

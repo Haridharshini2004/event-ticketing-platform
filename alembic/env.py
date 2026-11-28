@@ -6,6 +6,16 @@ from alembic import context
 from src.core.models import Base
 from src.core.config import settings
 
+# A model class only registers its table on Base.metadata once its module
+# has actually been imported. Nothing else in the app imports every model
+# module together, so without these, autogenerate sees an empty-ish
+# metadata next to a fully-populated DB and proposes dropping every real
+# table. Add new apps' model modules here as they're created.
+import src.account.models  # noqa: F401
+import src.event.models.event  # noqa: F401
+import src.event.models.reservation  # noqa: F401
+import src.ledger.models  # noqa: F401
+
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config

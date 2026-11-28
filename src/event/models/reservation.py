@@ -35,7 +35,7 @@ class Reservation(AbstractBaseModel):
     ticket_quantity: Mapped[int] = mapped_column(Integer(), nullable=False)
 
     reserved_at: Mapped[datetime] = mapped_column(
-        DateTime(), default=datetime.now(timezone.utc)
+        DateTime(), default=lambda: datetime.now(timezone.utc)
     )
 
     expires_at: Mapped[datetime] = mapped_column(
@@ -91,7 +91,7 @@ class Transaction(AbstractBaseModel):
     payment_method: Mapped[str] = mapped_column(String(30), nullable=False)
 
     transaction_date: Mapped[datetime] = mapped_column(
-        DateTime(), default=datetime.now(timezone.utc), nullable=False
+        DateTime(), default=lambda: datetime.now(timezone.utc), nullable=False
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(

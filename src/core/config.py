@@ -1,3 +1,4 @@
+from typing import Literal
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -34,6 +35,15 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://redis:6379/0"
     CELERY_BROKER_URL: str = "redis://redis:6379/1"
     CELERY_RESULT_BACKEND: str = "redis://redis:6379/2"
+
+    # db_lock (default): the existing SELECT ... FOR UPDATE path — no
+    # behavior change unless this is switched. redis_atomic: an atomic
+    # Lua check-and-decrement in Redis rejects overselling before the DB
+    # is touched at all; lower latency under load, at the cost of needing
+    # the reconciliation beat task (src/event/tasks.py) to catch drift.
+    STOCK_STRATEGY: Literal["db_lock", "redis_atomic"] = "db_lock"
+
+    IDEMPOTENCY_KEY_TTL_SECONDS: int = 24 * 60 * 60
 
     model_config = SettingsConfigDict(env_file=".env")
 

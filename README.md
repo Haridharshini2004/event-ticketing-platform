@@ -165,6 +165,21 @@ fastapi dev main.py
 
 </details>
 
+## Correctness Guarantees
+
+**Stock strategy** (`STOCK_STRATEGY` env var). Both prevent overselling.
+
+| Value | How it works | Trade-off |
+|-------|--------------|-----------|
+| `db_lock` (default) | `SELECT ... FOR NO KEY UPDATE` on the ticket type row | Simple and always consistent, but buyers of one ticket type queue on a row lock |
+| `redis_atomic` | Lua check-and-decrement in Redis, then a conditional DB update | Sold-out requests are rejected without locking the DB, but needs a reconciliation job (Celery beat, every 30s) to correct drift |
+
+**Idempotency**: reserving and paying require an `Idempotency-Key` header. Retries with the same key and body replay the first response; a different body returns 409.
+
+**Ledger**: each purchase writes a balanced debit/credit pair in the same DB transaction. `POST /api/v1/ledger/events/{event_id}/payouts` settles to the organizer, less a 5% fee.
+
+**Tests**: `docker compose exec api pytest` (rebuild the image first).
+
 ## Architecture
 
 **Tech Stack**:
