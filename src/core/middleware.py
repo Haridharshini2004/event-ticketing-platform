@@ -1,3 +1,5 @@
+import logging
+import time
 import uuid
 from contextvars import ContextVar
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
@@ -5,6 +7,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 REQUEST_ID_HEADER = "X-Request-ID"
+access_logger = logging.getLogger("access")
 
 # Carries the correlation id across the request's call stack (and, via Celery
 # task headers, into the background task that a request enqueues) so every
@@ -20,10 +23,14 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
     async def dispatch(
         self, request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
-        request_id = request.headers.get(REQUEST_ID_HEADER) or str(uuid.uuid4())
+        request_id = (request.headers.get(REQUEST_ID_HEADER) or str(uuid.uuid4()))[:64]
         token = request_id_ctx_var.set(request_id)
+        started = time.perf_counter()
         try:
             response = await call_next(request)
+            access_logger.info(
+                f"{request.method} {request.url.path} {response.status_code} "
+                f"{(time.perf_counter() - started) * 1000:.1f}ms")
         finally:
             request_id_ctx_var.reset(token)
 

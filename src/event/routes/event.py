@@ -12,6 +12,8 @@ from src.event.schemas.reservation import (
 )
 from src.event.schemas.ticket import TicketTypeResponseSchema, TicketTypeSchema, UpdateTicketTypeSchema
 from src.event.services.event import EventService
+from src.event.services.analytics import AnalyticsService
+from src.event.schemas.analytics import EventAnalyticsSchema
 from src.event.services.reservation import ReservationService
 from src.event.services.ticket_type import TicketTypeService
 from src.event.services.waiting_queue import WaitingQueueService
@@ -131,3 +133,10 @@ def waiting_queue_status(
     event_id: UUID, current_user: CurrentUser
 ) -> QueueStatusSchema:
     return WaitingQueueService.status(event_id, current_user.id)
+
+
+@router.get("/{event_id}/analytics")
+def event_analytics(
+    db: DbSession, event_id: UUID, current_user: CurrentUser
+) -> EventAnalyticsSchema:
+    return AnalyticsService.for_event(db, event_id, current_user.id)

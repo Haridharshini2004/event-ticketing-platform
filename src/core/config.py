@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     WAITING_QUEUE_ADMIT_BATCH_SIZE: int = 50
     WAITING_QUEUE_ADMISSION_TTL_SECONDS: int = 600
 
+    # Only for local testing; see src/webhook/security.py.
+    WEBHOOK_ALLOW_PRIVATE_TARGETS: bool = False
+
     IDEMPOTENCY_KEY_TTL_SECONDS: int = 24 * 60 * 60
 
     # "ignore": .env also carries variables meant for compose, not the app.

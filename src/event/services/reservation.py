@@ -25,6 +25,8 @@ from src.event.repositories.transaction import TransactionRepository
 from src.event.services.stock import StockService, StockDecrementResult
 from src.event.services.waiting_queue import WaitingQueueService
 from src.ledger.services import LedgerService
+from src.webhook.services import WebhookService
+from src.webhook.tasks import enqueue as enqueue_webhooks
 from src.event.schemas.reservation import (
     CheckoutSummaryResponseSchema,
     PurchaseRequestSchema,
@@ -421,10 +423,13 @@ class ReservationService:
             # Same atomic_transaction as the purchase itself — a completed
             # transaction can never exist without its ledger entries.
             LedgerService.record_purchase(db, instance)
+            delivery_ids = WebhookService.record_booking(db, instance)
 
             db.refresh(instance)
+            response = PurchaseResponseSchema.model_validate(instance)
 
-            return PurchaseResponseSchema.model_validate(instance)
+        enqueue_webhooks(delivery_ids)
+        return response
 
     @staticmethod
     def release_expired_reservations(db: DbSession) -> int:
