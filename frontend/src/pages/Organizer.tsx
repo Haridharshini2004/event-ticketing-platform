@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { Alert, Empty, EventImage, Spinner } from "../components/ui";
 import { eventDate } from "../format";
+import { eventPhoto } from "../eventPhotos";
 import { useLoad } from "../hooks";
 
 const blank = { name: "", description: "", venue: "", location: "", start_time: "", end_time: "", total_tickets: 100, high_demand: false };
@@ -62,7 +63,7 @@ export default function Organizer() {
       <div className="org-list">
         {events.data?.map((e) => (
           <Link key={e.id} to={`/organizer/events/${e.id}`} className="org-row card">
-            <EventImage src={e.image_url} alt="" className="org-thumb" />
+            <EventImage src={eventPhoto(e)} alt="" className="org-thumb" />
             <div>
               <strong>{e.name}</strong>
               <p className="muted small">{eventDate(e.start_time)} · {e.venue}</p>

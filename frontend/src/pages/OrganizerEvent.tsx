@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
 import { Alert, EventImage, Spinner } from "../components/ui";
 import { eventDate, money, percent } from "../format";
+import { eventPhoto } from "../eventPhotos";
 import { useFlash, useLoad } from "../hooks";
 import type { Analytics, CheckIn } from "../types";
 
@@ -98,10 +99,15 @@ export default function OrganizerEvent() {
       {created && <Alert kind="success">Event created. Add a ticket type below to start selling.</Alert>}
 
       <section className="card photo-card">
-        <EventImage src={photo ?? event.data.image_url} alt={`${event.data.name} photo`} className="photo-preview" />
+        <EventImage src={photo ?? eventPhoto(event.data)} alt={`${event.data.name} photo`} className="photo-preview" />
         <div>
           <h2>Event photo</h2>
-          <p className="muted small">Shown on the event list and page. JPEG, PNG or WebP up to 5 MB; it's resized and location data is removed.</p>
+          <p className="muted small">
+            {photo || event.data.image_url
+              ? "Shown on the event list and page."
+              : "Showing a suggested photo based on your event's name. Upload your own to replace it."}
+            {" "}JPEG, PNG or WebP up to 5 MB; it's resized and location data is removed.
+          </p>
           <label className="btn btn-ghost">
             {uploading ? "Uploading…" : event.data.image_url || photo ? "Change photo" : "Upload photo"}
             <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={uploading} onChange={(ev) => {

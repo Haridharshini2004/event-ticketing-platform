@@ -4,6 +4,7 @@ import { api, ApiError, newIdempotencyKey } from "../api";
 import { useAuth } from "../auth";
 import { Alert, EventImage, Spinner } from "../components/ui";
 import { eventDate, money } from "../format";
+import { eventPhoto } from "../eventPhotos";
 import { useLoad } from "../hooks";
 import type { QueueStatus } from "../types";
 
@@ -66,8 +67,8 @@ export default function EventDetail() {
 
   return (
     <div className="detail">
-      <div className={`detail-cover${e.image_url ? " has-image" : ""}`}>
-        {e.image_url && <EventImage src={e.image_url} alt="" className="detail-bg" />}
+      <div className="detail-cover has-image">
+        <EventImage src={eventPhoto(e)} alt="" className="detail-bg" />
         <div className="detail-cover-text">
           {e.high_demand && <span className="badge badge-hot">High demand</span>}
           <h1>{e.name}</h1>

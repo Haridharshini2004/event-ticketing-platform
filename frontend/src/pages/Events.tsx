@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api";
 import { Alert, Empty, EventImage, Spinner } from "../components/ui";
 import { eventDate } from "../format";
+import { eventPhoto } from "../eventPhotos";
 import type { EventItem } from "../types";
 
 const PAGE = 24;
@@ -62,7 +63,7 @@ export default function Events() {
         {events.map((e) => (
           <Link key={e.id} to={`/events/${e.id}`} className="event-card card">
             <div className="event-cover">
-              <EventImage src={e.image_url} alt={e.name} />
+              <EventImage src={eventPhoto(e)} alt={e.name} />
               {e.high_demand && <span className="badge badge-hot">High demand</span>}
             </div>
             <div className="event-body">

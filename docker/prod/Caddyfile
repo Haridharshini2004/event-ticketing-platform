@@ -27,7 +27,10 @@
 		# Hashed build assets never change; index.html must always revalidate.
 		@assets path /assets/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"
-		@pages not path /assets/*
+		# Stock event photos aren't content-hashed, so a week, not forever.
+		@photos path /event-photos/*
+		header @photos Cache-Control "public, max-age=604800"
+		@pages not path /assets/* /event-photos/*
 		header @pages Cache-Control "no-cache"
 		# CSP for the React app only (Swagger at /docs loads its own CDN
 		# scripts). Scripts come only from this site and Razorpay Checkout,
