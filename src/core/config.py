@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     UID: int
     GID: int
 
+    # Redis is DB 0 (cache/stock counters/idempotency), Celery gets its own DBs
+    # so a slow result backend can never interfere with app-level cache keys.
+    REDIS_URL: str = "redis://redis:6379/0"
+    CELERY_BROKER_URL: str = "redis://redis:6379/1"
+    CELERY_RESULT_BACKEND: str = "redis://redis:6379/2"
+
     model_config = SettingsConfigDict(env_file=".env")
 
 

@@ -5,10 +5,12 @@ from src.account.router import router as account_router
 # from src.payment.routes import router as payment_router
 from src.event.router import router as event_router
 from src.core.exceptions import register_global_exceptions
+from src.core.middleware import CorrelationIdMiddleware
 
 
 app = FastAPI()
 
+app.add_middleware(CorrelationIdMiddleware)
 
 app.include_router(core_router, prefix="/api/v1/core", tags=["Core"])
 app.include_router(account_router, prefix="/api/v1/account")

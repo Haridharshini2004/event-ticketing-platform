@@ -49,3 +49,5 @@ fastapi_mail==1.4.2
 pydantic-settings==2.9.1
 qrcode==8.2
 pillow==11.2.1
+redis==6.2.0
+celery==5.4.0

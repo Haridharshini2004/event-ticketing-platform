@@ -1,0 +1,42 @@
+from celery import Celery
+from celery.signals import before_task_publish, task_prerun
+
+from src.core.config import settings
+from src.core.middleware import get_request_id, request_id_ctx_var
+import src.core.logger  # noqa: F401 — configures JSON logging before any task runs
+
+celery_app = Celery(
+    "event_ticketing",
+    broker=settings.CELERY_BROKER_URL,
+    backend=settings.CELERY_RESULT_BACKEND,
+)
+
+celery_app.conf.update(
+    task_serializer="json",
+    accept_content=["json"],
+    result_serializer="json",
+    timezone="UTC",
+    enable_utc=True,
+    broker_connection_retry_on_startup=True,
+    # Keep our JSON/correlation-id logging config (src/core/logger.py) instead
+    # of letting Celery replace the root logger with its own plain formatter.
+    worker_hijack_root_logger=False,
+)
+
+# Picked up by phase 1-3 task modules (webhook delivery, waiting-queue
+# admission, idempotency-key cleanup) as they're added.
+celery_app.autodiscover_tasks(["src.webhook", "src.event", "src.core"])
+
+
+@before_task_publish.connect
+def _attach_request_id(headers: dict | None = None, **_kwargs) -> None:
+    """Stamps the enqueuing request's correlation id onto the task message
+    so the worker can pick it back up in `_restore_request_id` below."""
+    if headers is not None:
+        headers["request_id"] = get_request_id()
+
+
+@task_prerun.connect
+def _restore_request_id(task=None, **_kwargs) -> None:
+    request_id = getattr(task.request, "request_id", None) if task else None
+    request_id_ctx_var.set(request_id or "-")
