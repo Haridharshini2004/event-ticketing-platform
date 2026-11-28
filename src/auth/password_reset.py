@@ -7,13 +7,14 @@
 - A successful reset signs the user out everywhere: if an attacker had the
   account, resetting the password evicts them.
 """
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 
 from sqlalchemy import select, update
 
 from src.account.models import User
 from src.account.services import UserService
+from src.audit import service as audit
 from src.auth.models import PasswordResetToken
 from src.auth.password_policy import validate_password
 from src.auth.sessions import SessionService, hash_token, new_token
@@ -22,11 +23,10 @@ from src.core.db import DbSession
 from src.core.exceptions import BadRequestException
 from src.core.logger import logger
 from src.core.metrics import AUTH_EVENTS
-from src.audit import service as audit
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 class PasswordResetService:
@@ -80,6 +80,7 @@ async def send_reset_email(email: str, link: str) -> None:
             logger.warning("Password reset requested but EMAILS_ENABLED is false")
         return
     from fastapi_mail import FastMail, MessageSchema, MessageType
+
     from src.event.background_tasks import conf
     await FastMail(conf).send_message(MessageSchema(
         subject="Reset your TicketFlow password",

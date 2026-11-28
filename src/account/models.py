@@ -1,13 +1,15 @@
 import uuid
+
 from sqlalchemy import (
-    Uuid,
-    ForeignKey,
-    String,
     Boolean,
-    UniqueConstraint,
+    ForeignKey,
     Integer,
+    String,
+    UniqueConstraint,
+    Uuid,
 )
-from sqlalchemy.orm import mapped_column, Mapped, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from src.core.models import AbstractBaseModel
 
 

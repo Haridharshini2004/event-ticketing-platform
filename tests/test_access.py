@@ -69,6 +69,7 @@ def test_ledger_account_is_private(make_sale, client, auth):
     purchase(sale, reserve(sale))
 
     from sqlalchemy import select
+
     from src.ledger.models import LedgerAccount
     with SessionLocal() as db:
         account_id = db.scalar(select(LedgerAccount.id).where(

@@ -8,12 +8,12 @@ import sys
 from sqlalchemy import func, select
 
 import src.ledger.models  # noqa: F401
+from loadtests.seed import SCENARIO
 from src.core.db import SessionLocal
 from src.core.models import DataLookup
 from src.event.models.event import Ticket, TicketType
 from src.event.models.reservation import Reservation, Transaction
 from src.ledger.models import LedgerEntry
-from loadtests.seed import SCENARIO
 
 
 def main() -> None:

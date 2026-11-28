@@ -18,6 +18,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from src.account.dependencies import CurrentUser
 from src.account.schemas import UserResponseSchema
 from src.account.services import UserService
+from src.audit import service as audit
 from src.auth.password_reset import PasswordResetService, send_reset_email
 from src.auth.schemas import (
     LoginSchema,
@@ -34,7 +35,6 @@ from src.core.config import settings
 from src.core.db import DbSession
 from src.core.exceptions import AuthenticationErrorException, ForbiddenException, RateLimitedException
 from src.core.metrics import AUTH_EVENTS
-from src.audit import service as audit
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 

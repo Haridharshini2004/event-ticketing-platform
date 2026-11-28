@@ -80,6 +80,7 @@ def test_tasks_use_the_configured_app_from_request_threads():
     thread-local, so without set_default() .delay() there silently used an
     unconfigured app and failed."""
     import threading
+
     from src.event.tasks import refund_canceled_event
     from src.webhook.tasks import deliver_webhook
     seen = {}

@@ -1,6 +1,8 @@
 import uuid
 from decimal import Decimal
+
 from pydantic import BaseModel, ConfigDict, Field
+
 from src.core.schemas import BaseResponseSchema
 from src.event.schemas.event import EventSchema
 

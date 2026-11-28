@@ -5,8 +5,8 @@ from fastapi import APIRouter, Header, Request
 from starlette.concurrency import run_in_threadpool
 
 from src.account.dependencies import CurrentUser
-from src.core.config import settings
 from src.core import rate_limit
+from src.core.config import settings
 from src.core.db import DbSession
 from src.core.exceptions import BadRequestException
 from src.event.schemas.reservation import PurchaseResponseSchema
@@ -58,7 +58,7 @@ async def razorpay_webhook(
     try:
         event = json.loads(raw_body)
     except ValueError:
-        raise BadRequestException("Body is not JSON.")
+        raise BadRequestException("Body is not JSON.") from None
     await run_in_threadpool(
         PaymentService.handle_razorpay_webhook,
         db, raw_body, x_razorpay_signature, event)

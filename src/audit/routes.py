@@ -30,7 +30,8 @@ class AuditEventSchema(BaseModel):
 @router.get("/admin/audit")
 def list_audit_events(
     db: DbSession, _: SuperUser, page: Paging,
-    action: str | None = Query(None, max_length=60, description="Exact action, or a prefix ending in '.' e.g. 'auth.'"),
+    action: str | None = Query(
+        None, max_length=60, description="Exact action, or a prefix ending in '.' e.g. 'auth.'"),
     actor_id: uuid.UUID | None = None,
 ) -> list[AuditEventSchema]:
     """Admin only. Newest first."""

@@ -1,7 +1,9 @@
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
-from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, Field
+
 from src.account.schemas import UserResponseSchema
 from src.core.schemas import BaseResponseSchema, DataLookupResponseSchema
 from src.event.schemas.ticket import TicketTypeSchema
@@ -65,9 +67,10 @@ class TransactionResponseSchema(BaseModel, BaseResponseSchema):
 
 def _cancel_info(r) -> dict:
     """Server-side answer to "can I cancel this?", so the UI never guesses."""
-    from datetime import timedelta, timezone
+    from datetime import timedelta
+
     from src.core.config import settings
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    now = datetime.now(UTC).replace(tzinfo=None)
     status = r.status.value.removeprefix("reservation_status_")
     deadline = r.event.start_time - timedelta(hours=settings.CANCELLATION_CUTOFF_HOURS)
     if status == "confirmed":

@@ -1,41 +1,43 @@
 from uuid import UUID
+
 from fastapi import Header, Query, Request, UploadFile
 from fastapi.routing import APIRouter
+
 from src.account.dependencies import CurrentUser
 from src.core import rate_limit
 from src.core.db import DbSession
-from src.core.logger import logger
-from src.core.pagination import Paging
 from src.core.exceptions import NotFoundException
 from src.core.idempotency import IdempotencyService
+from src.core.logger import logger
+from src.core.pagination import Paging
+from src.event.schemas.analytics import EventAnalyticsSchema
 from src.event.schemas.event import (
     CancelEventSchema,
     EventCreateSchema,
     EventResponseSchema,
     EventUpdateSchema,
 )
-from src.event.services.cancellation import CancellationService
-from src.event.tasks import refund_canceled_event
+from src.event.schemas.queue import QueueStatusSchema
 from src.event.schemas.reservation import (
-     CheckInRequestSchema,
-     CheckInResponseSchema,
-     ReservationResponseSchema,
-     ReservationSchema
+    CheckInRequestSchema,
+    CheckInResponseSchema,
+    ReservationResponseSchema,
+    ReservationSchema,
 )
-from src.event.services.ticket_pass import TicketPassService
 from src.event.schemas.ticket import (
     TicketTypeCreateSchema,
     TicketTypeResponseSchema,
     TicketTypeUpdateSchema,
 )
-from src.event.services.event import EventService
-from src.event.services.image import EventImageService, MAX_IMAGE_BYTES
 from src.event.services.analytics import AnalyticsService
-from src.event.schemas.analytics import EventAnalyticsSchema
+from src.event.services.cancellation import CancellationService
+from src.event.services.event import EventService
+from src.event.services.image import MAX_IMAGE_BYTES, EventImageService
 from src.event.services.reservation import ReservationService
+from src.event.services.ticket_pass import TicketPassService
 from src.event.services.ticket_type import TicketTypeService
 from src.event.services.waiting_queue import WaitingQueueService
-from src.event.schemas.queue import QueueStatusSchema
+from src.event.tasks import refund_canceled_event
 
 router = APIRouter(prefix="/events")
 

@@ -1,8 +1,10 @@
-from typing import Callable
+from collections.abc import Callable
+
 from fastapi import Request, status
-from src.core.logger import logger
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
+
+from src.core.logger import logger
 
 
 class AuthenticationErrorException(Exception):

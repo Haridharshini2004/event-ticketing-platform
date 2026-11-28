@@ -57,7 +57,7 @@ def normalize_image(data: bytes) -> bytes:
         raise
     except (UnidentifiedImageError, OSError, SyntaxError, ValueError,
             Image.DecompressionBombError):
-        raise BadRequestException("File is not a valid image.")
+        raise BadRequestException("File is not a valid image.") from None
 
 
 class EventImageService:

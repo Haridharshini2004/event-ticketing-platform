@@ -1,11 +1,20 @@
 import uuid
 from datetime import datetime
 from typing import Any
+
 from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    ForeignKey,
     Index,
-    JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, Uuid,
+    Integer,
+    String,
+    Text,
+    Uuid,
 )
 from sqlalchemy.orm import Mapped, mapped_column
+
 from src.core.models import AbstractBaseModel
 
 

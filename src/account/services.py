@@ -1,28 +1,30 @@
 import uuid
 from typing import Annotated, Any
-from fastapi.security import OAuth2PasswordBearer
+
 import jwt
-from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer
+from passlib.context import CryptContext
 from sqlalchemy import update
 from sqlalchemy.exc import SQLAlchemyError
-from src.account.repositories import RoleRepository, UserRepository
-from src.audit import service as audit
-from src.auth.password_policy import validate_password
-from src.core.db import DbSession
-from src.core.config import settings
+
 from src.account.models import Role, User
-from src.core.exceptions import (
-    AuthenticationErrorException,
-    BadRequestException,
-    InternalInvariantError,
-    NotFoundException,
-)
+from src.account.repositories import RoleRepository, UserRepository
 from src.account.schemas import (
     BaseRoleSchema,
     RoleResponseSchema,
     UserResponseSchema,
     UserSchema,
+)
+from src.audit import service as audit
+from src.auth.password_policy import validate_password
+from src.core.config import settings
+from src.core.db import DbSession
+from src.core.exceptions import (
+    AuthenticationErrorException,
+    BadRequestException,
+    InternalInvariantError,
+    NotFoundException,
 )
 
 bcrypt_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -53,7 +55,7 @@ class RoleService:
             return RoleResponseSchema.model_validate(role)
         except SQLAlchemyError as e:
             raise InternalInvariantError(
-                f"Database Error while creating role.{str(e)}")
+                f"Database Error while creating role.{str(e)}") from e
 
     @staticmethod
     def get_roles(db: DbSession) -> list[RoleResponseSchema]:
@@ -64,16 +66,16 @@ class RoleService:
             return [RoleResponseSchema.model_validate(role) for role in result]
         except SQLAlchemyError as e:
             raise InternalInvariantError(
-                f"Database Error while fetching roles. {str(e)}")
+                f"Database Error while fetching roles. {str(e)}") from e
         except Exception as e:
-            raise InternalInvariantError(f"Error {str(e)}")
+            raise InternalInvariantError(f"Error {str(e)}") from e
 
     @staticmethod
     def get_role(db: DbSession, role_id: uuid.UUID) -> RoleResponseSchema:
         try:
             role: Role | None = RoleRepository.get_role_by_id(db, role_id)
         except SQLAlchemyError as e:
-            raise InternalInvariantError(f"Error: {str(e)}")
+            raise InternalInvariantError(f"Error: {str(e)}") from e
         if not role:
             raise NotFoundException("Role with the given id not found.")
         return RoleResponseSchema.model_validate(role)
@@ -92,7 +94,7 @@ class RoleService:
             RoleRepository.update_role(db, role_obj, serialized_data)
             return RoleResponseSchema.model_validate(role_obj)
         except SQLAlchemyError as e:
-            raise InternalInvariantError(f"Failed to update role. {str(e)}")
+            raise InternalInvariantError(f"Failed to update role. {str(e)}") from e
 
 
 class UserService:
@@ -142,7 +144,7 @@ class UserService:
             return UserResponseSchema.model_validate(instance)
         except SQLAlchemyError as e:
             raise InternalInvariantError(
-                f"Database Error while creating user. {str(e)}")
+                f"Database Error while creating user. {str(e)}") from e
 
     @staticmethod
     def get_users(db: DbSession, limit: int = 50, offset: int = 0) -> list[UserResponseSchema]:
@@ -151,7 +153,7 @@ class UserService:
             return [UserResponseSchema.model_validate(user) for user in users]
         except SQLAlchemyError as e:
             raise InternalInvariantError(
-                f"Database Error while fetching users. {str(e)}")
+                f"Database Error while fetching users. {str(e)}") from e
 
     @staticmethod
     def get_user(db: DbSession, user_id: uuid.UUID) -> UserResponseSchema:
@@ -164,7 +166,7 @@ class UserService:
             return UserResponseSchema.model_validate(user)
         except SQLAlchemyError as e:
             raise InternalInvariantError(
-                f"Database Error while fetching user. {str(e)}")
+                f"Database Error while fetching user. {str(e)}") from e
 
     @staticmethod
     def update_user(
@@ -183,7 +185,7 @@ class UserService:
             return UserResponseSchema.model_validate(updated_user)
         except SQLAlchemyError as e:
             raise InternalInvariantError(
-                f"Database Error while updating users. {str(e)}")
+                f"Database Error while updating users. {str(e)}") from e
 
     @staticmethod
     def bump_token_version(db: DbSession, user_id: uuid.UUID) -> None:
@@ -217,7 +219,7 @@ class UserService:
             if not user_id:
                 raise AuthenticationErrorException()
         except jwt.InvalidTokenError:
-            raise AuthenticationErrorException()
+            raise AuthenticationErrorException() from None
         user: User | None = UserRepository.get_user_by_id(db, user_id)
         if (not user or not user.is_active
                 or payload.get("ver", 0) != user.token_version):

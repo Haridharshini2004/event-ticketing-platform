@@ -19,12 +19,13 @@ Money
   out. Either way every entry is paired, so the ledger stays balanced.
 """
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from redis.exceptions import RedisError
 from sqlalchemy import select
 
+from src.audit import service as audit
 from src.core import cache
 from src.core.config import settings
 from src.core.db import DbSession, atomic_transaction
@@ -62,11 +63,10 @@ from src.payment.models import PaymentOrder
 from src.payment.razorpay import RazorpayClient
 from src.webhook.services import WebhookService
 from src.webhook.tasks import enqueue as enqueue_webhooks
-from src.audit import service as audit
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 def _status(db: DbSession, type_: str, value: str):
@@ -208,11 +208,11 @@ class CancellationService:
     @staticmethod
     def _post_refund(db: DbSession, transaction: Transaction, reservation: Reservation) -> None:
         amount = transaction.amount
-        customer = LedgerAccountRepository.get_or_create(db, owner_type="customer", owner_id=transaction.user_id)
-        clearing = LedgerAccountRepository.get_or_create(db, owner_type="platform", name=PLATFORM_CLEARING_ACCOUNT)
-        organizer = LedgerAccountRepository.get_or_create(
-            db, owner_type="organizer", owner_id=reservation.event.organizer_id)
-        revenue = LedgerAccountRepository.get_or_create(db, owner_type="platform", name=PLATFORM_REVENUE_ACCOUNT)
+        accounts = LedgerAccountRepository.get_or_create
+        customer = accounts(db, owner_type="customer", owner_id=transaction.user_id)
+        clearing = accounts(db, owner_type="platform", name=PLATFORM_CLEARING_ACCOUNT)
+        organizer = accounts(db, owner_type="organizer", owner_id=reservation.event.organizer_id)
+        revenue = accounts(db, owner_type="platform", name=PLATFORM_REVENUE_ACCOUNT)
         # Same accounts, same id order as payouts: a refund and a payout for
         # the same event serialize instead of interleaving.
         LedgerAccountRepository.lock(db, customer, clearing, organizer, revenue)

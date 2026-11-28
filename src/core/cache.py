@@ -5,7 +5,8 @@ loaded old data just before a write can only store it under the old version,
 so it can never be served afterwards. Old entries simply expire.
 """
 import json
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from redis.exceptions import RedisError
 

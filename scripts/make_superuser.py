@@ -9,8 +9,8 @@ from sqlalchemy import select
 
 import src.event.models.reservation  # noqa: F401  (registers mappers)
 from src.account.models import User
-from src.core.db import SessionLocal
 from src.audit import service as audit
+from src.core.db import SessionLocal
 
 
 def main(email: str) -> int:

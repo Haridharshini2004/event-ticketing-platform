@@ -27,6 +27,6 @@ def check_target_url(url: str) -> None:
     try:
         infos = socket.getaddrinfo(parts.hostname, parts.port or 443)
     except socket.gaierror:
-        raise ValueError("target_url host could not be resolved.")
+        raise ValueError("target_url host could not be resolved.") from None
     if any(not ipaddress.ip_address(info[4][0]).is_global for info in infos):
         raise ValueError("target_url must resolve to a public address.")

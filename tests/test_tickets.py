@@ -76,7 +76,7 @@ def test_two_gates_scanning_the_same_pass_admit_it_once(make_sale):
 
 
 def test_organizer_sees_only_own_events_and_payment_config(make_sale, client, auth):
-    mine, theirs = make_sale(stock=1), make_sale(stock=1)
+    mine, _theirs = make_sale(stock=1), make_sale(stock=1)  # another organizer's event
     events = client.get("/api/v1/events/mine", headers=auth(mine.user.id)).json()
     assert [e["id"] for e in events] == [str(mine.event_id)]
     assert client.get("/api/v1/events/mine").status_code == 401
@@ -87,6 +87,7 @@ def test_organizer_sees_only_own_events_and_payment_config(make_sale, client, au
 
 def test_emailed_qr_is_the_signed_entry_pass(make_sale, monkeypatch):
     import asyncio
+
     from src.event import background_tasks
     sale = make_sale(stock=1)
     paid = reserve(sale)

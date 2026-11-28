@@ -1,10 +1,13 @@
-from uuid import UUID
 from typing import Any
+from uuid import UUID
+
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
+
 # from sqlalchemy.exc import SQLAlchemyError, NoResultFound
 from src.account.models import Role, User
 from src.core.db import DbSession
+
 # from src.core.logger import logger
 
 

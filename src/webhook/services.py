@@ -1,6 +1,6 @@
 import secrets
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import or_, select
 
@@ -15,7 +15,7 @@ from src.webhook.security import check_target_url
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 class WebhookService:
@@ -26,7 +26,7 @@ class WebhookService:
         try:
             check_target_url(payload.target_url)
         except ValueError as e:
-            raise BadRequestException(str(e))
+            raise BadRequestException(str(e)) from e
 
         webhook = Webhook(
             organizer_id=user_id, secret=secrets.token_hex(32),

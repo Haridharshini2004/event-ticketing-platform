@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime
-from sqlalchemy.orm import DeclarativeBase, mapped_column, Mapped
-from sqlalchemy import String, Text, func, DateTime, Uuid, UniqueConstraint
+
+from sqlalchemy import DateTime, String, Text, UniqueConstraint, Uuid, func
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 class Base(DeclarativeBase):

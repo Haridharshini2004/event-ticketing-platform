@@ -149,6 +149,7 @@ def test_cancel_and_checkin_racing_only_one_wins(make_sale):
 
 def test_cancelling_an_event_refunds_everyone_and_stops_sales(make_sale, client, auth, monkeypatch):
     from types import SimpleNamespace
+
     from src.event.routes import event as event_routes
     # Run the background refund inline (calling a task runs it synchronously).
     monkeypatch.setattr(event_routes, "refund_canceled_event", SimpleNamespace(

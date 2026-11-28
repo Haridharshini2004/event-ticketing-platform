@@ -1,8 +1,11 @@
-from decimal import Decimal
 import uuid
 from contextlib import nullcontext
+from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
+
+from redis.exceptions import RedisError
+
 from src.account.dependencies import CurrentUser
 from src.core import cache
 from src.core.config import settings
@@ -14,24 +17,25 @@ from src.core.exceptions import (
     NoEnoughTicketException,
     NotFoundException,
 )
-from redis.exceptions import RedisError
-
 from src.core.logger import logger
 from src.core.metrics import PAYMENTS, REDIS_DEGRADED, SOLD_OUT, TICKETS_RESERVED
 from src.core.models import DataLookup
 from src.core.repositories import DataLookupRepository
 from src.event.cache_keys import event_namespace
+from src.event.enums import (
+    RESERVATION_STATUS_TYPE,
+    TICKET_STATUS_TYPE,
+    TRANSACTION_PAYMENT_STATUS_TYPE,
+    ReservationStatuses,
+    TicketStatuses,
+    TransactionPaymentStatuses,
+)
 from src.event.models.event import Event, Ticket, TicketType
 from src.event.models.reservation import Reservation, Transaction
 from src.event.repositories.event import TicketTypeRepository
 from src.event.repositories.reservation import ReservationRepository
 from src.event.repositories.ticket import TicketRepository
 from src.event.repositories.transaction import TransactionRepository
-from src.event.services.stock import StockService, StockDecrementResult
-from src.event.services.waiting_queue import WaitingQueueService
-from src.ledger.services import LedgerService
-from src.webhook.services import WebhookService
-from src.webhook.tasks import enqueue as enqueue_webhooks
 from src.event.schemas.reservation import (
     CheckoutSummaryResponseSchema,
     MyReservationSchema,
@@ -39,16 +43,13 @@ from src.event.schemas.reservation import (
     PurchaseResponseSchema,
     ReservationResponseSchema,
     ReservationSchema,
-    TransactionResponseSchema
+    TransactionResponseSchema,
 )
-from src.event.enums import (
-    RESERVATION_STATUS_TYPE,
-    TICKET_STATUS_TYPE,
-    TRANSACTION_PAYMENT_STATUS_TYPE,
-    ReservationStatuses,
-    TicketStatuses,
-    TransactionPaymentStatuses
-)
+from src.event.services.stock import StockDecrementResult, StockService
+from src.event.services.waiting_queue import WaitingQueueService
+from src.ledger.services import LedgerService
+from src.webhook.services import WebhookService
+from src.webhook.tasks import enqueue as enqueue_webhooks
 
 
 class ReservationService:

@@ -1,5 +1,5 @@
-from typing import List
 import uuid
+
 from fastapi import APIRouter
 
 from src.account.dependencies import SuperUser
@@ -9,16 +9,15 @@ from src.account.schemas import (
     UpdateRoleSchema,
 )
 from src.account.services import RoleService
-from src.core.db import DbSession
 from src.audit import service as audit
-
+from src.core.db import DbSession
 
 router = APIRouter(prefix="/roles", tags=["Account"])
 
 
 # Reads stay public: the sign-up form needs the role list.
 @router.get("/")
-def get_roles(db: DbSession) -> List[RoleResponseSchema]:
+def get_roles(db: DbSession) -> list[RoleResponseSchema]:
     return RoleService.get_roles(db)
 
 

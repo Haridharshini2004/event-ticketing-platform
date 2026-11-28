@@ -1,5 +1,7 @@
 import uuid
+
 from sqlalchemy import delete, select, update
+
 from src.core.db import DbSession
 from src.core.logger import logger
 from src.event.models.event import Ticket

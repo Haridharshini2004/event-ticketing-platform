@@ -1,16 +1,16 @@
 from typing import Any
 from uuid import UUID
-from src.core import cache
+
 from sqlalchemy import func, select
 
+from src.core import cache
 from src.core.db import DbSession, atomic_transaction
-from src.event.cache_keys import event_namespace
 from src.core.exceptions import BadRequestException, NotFoundException
-from src.event.repositories.event import TicketTypeRepository
-from src.event.schemas.ticket import TicketTypeSchema, TicketTypeResponseSchema
-from src.event.services.stock import StockService
-
+from src.event.cache_keys import event_namespace
 from src.event.models.event import Event, TicketType
+from src.event.repositories.event import TicketTypeRepository
+from src.event.schemas.ticket import TicketTypeResponseSchema, TicketTypeSchema
+from src.event.services.stock import StockService
 
 
 def _lock_event(db: DbSession, event_id: UUID) -> Event:

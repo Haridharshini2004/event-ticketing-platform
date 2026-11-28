@@ -1,18 +1,10 @@
-from decimal import Decimal
 import uuid
-from datetime import datetime, timedelta, timezone
-from sqlalchemy.orm import mapped_column, Mapped, relationship
-from sqlalchemy import (
-    Index,
-    text,
-    ForeignKey,
-    Numeric,
-    String,
-    UniqueConstraint,
-    Uuid,
-    DateTime,
-    Integer
-)
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint, Uuid, text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from src.account.models import User
 from src.core.models import AbstractBaseModel, DataLookup
 from src.event.models.event import Event, Ticket, TicketType
@@ -35,7 +27,7 @@ class Reservation(AbstractBaseModel):
         Returns:
             datetime
         """
-        return datetime.now(timezone.utc) + timedelta(minutes=15)
+        return datetime.now(UTC) + timedelta(minutes=15)
 
     status_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(), ForeignKey("data_lookups.id")
@@ -44,7 +36,7 @@ class Reservation(AbstractBaseModel):
     ticket_quantity: Mapped[int] = mapped_column(Integer(), nullable=False)
 
     reserved_at: Mapped[datetime] = mapped_column(
-        DateTime(), default=lambda: datetime.now(timezone.utc)
+        DateTime(), default=lambda: datetime.now(UTC)
     )
 
     expires_at: Mapped[datetime] = mapped_column(
@@ -80,7 +72,7 @@ class Reservation(AbstractBaseModel):
     @property
     def is_expired(self) -> bool:
         # The column is naive UTC.
-        return datetime.now(timezone.utc).replace(tzinfo=None) > self.expires_at
+        return datetime.now(UTC).replace(tzinfo=None) > self.expires_at
 
     def mark_as_completed(self, reservation_status) -> None:
         self.status = reservation_status
@@ -109,7 +101,7 @@ class Transaction(AbstractBaseModel):
     provider_refund_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     transaction_date: Mapped[datetime] = mapped_column(
-        DateTime(), default=lambda: datetime.now(timezone.utc), nullable=False
+        DateTime(), default=lambda: datetime.now(UTC), nullable=False
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(

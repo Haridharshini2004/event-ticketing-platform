@@ -95,6 +95,7 @@ def make_sale():
 @pytest.fixture
 def client():
     from fastapi.testclient import TestClient
+
     from src.main import app
     return TestClient(app)
 

@@ -1,20 +1,19 @@
 import uuid
-from typing import List
-from fastapi import APIRouter, Depends, status
-from src.account.dependencies import CurrentUser, SuperUser
 
+from fastapi import APIRouter, Depends, status
+
+from src.account.dependencies import CurrentUser, SuperUser
 from src.account.schemas import (
     ChangePasswordSchema,
     UpdateUserSchema,
-    UserSchema,
     UserResponseSchema,
+    UserSchema,
 )
-
 from src.account.services import UserService
 from src.core import rate_limit
 from src.core.db import DbSession
-from src.core.pagination import Paging
 from src.core.exceptions import NotFoundException
+from src.core.pagination import Paging
 
 router = APIRouter(prefix="/users", tags=["Account"])
 
@@ -33,7 +32,7 @@ def create_user(db: DbSession, user: UserSchema) -> UserResponseSchema:
 
 
 @router.get("/")
-def get_users(db: DbSession, _: SuperUser, page: Paging) -> List[UserResponseSchema]:
+def get_users(db: DbSession, _: SuperUser, page: Paging) -> list[UserResponseSchema]:
     """
     List users, oldest first, paged. Admin only.
     """

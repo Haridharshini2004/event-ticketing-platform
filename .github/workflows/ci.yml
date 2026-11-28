@@ -180,6 +180,30 @@ jobs:
             api.log
             web.log
 
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install ruff==0.8.4
+      - run: ruff check src tests scripts loadtests alembic
+
+  # Alert rules are code too: validated, and unit-tested with promtool.
+  monitoring:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate and test alert rules
+        run: |
+          docker run --rm -v "$PWD/docker/monitoring:/m:ro" -w /m --entrypoint promtool \
+            prom/prometheus:v2.55.1 check rules alerts.yml
+          docker run --rm -v "$PWD/docker/monitoring:/m:ro" -w /m --entrypoint promtool \
+            prom/prometheus:v2.55.1 test rules alerts_test.yml
+      - name: Dashboard JSON is valid
+        run: python3 -m json.tool docker/monitoring/grafana/dashboards/ticketflow.json > /dev/null
+
   # Fails the build on known-vulnerable dependencies or risky code patterns.
   security:
     runs-on: ubuntu-latest

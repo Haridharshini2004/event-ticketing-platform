@@ -1,8 +1,10 @@
-from sqlalchemy.orm import selectinload
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
+
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+
 from src.core.db import DbSession
 from src.event.models.reservation import Reservation
 
@@ -56,7 +58,7 @@ class ReservationRepository:
         )
 
         return result
-    
+
     @staticmethod
     def get_reservation_for_update(
         db: DbSession,
@@ -71,7 +73,7 @@ class ReservationRepository:
     def lock_expired(
         db: DbSession, confirmed_status_id: UUID, limit: int = 100
     ) -> list[Reservation]:
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        now = datetime.now(UTC).replace(tzinfo=None)
         return list(db.scalars(
             select(Reservation)
             .where(

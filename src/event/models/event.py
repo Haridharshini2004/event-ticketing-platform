@@ -1,20 +1,21 @@
+import uuid
 from datetime import datetime
 from decimal import Decimal
-import uuid
-from sqlalchemy.orm import mapped_column, Mapped, relationship
+
 from sqlalchemy import (
-    Index,
     Boolean,
-    false,
     DateTime,
     ForeignKey,
+    Index,
+    Integer,
     Numeric,
+    String,
+    Text,
     UniqueConstraint,
     Uuid,
-    String,
-    Integer,
-    Text,
+    false,
 )
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.account.models import User
 from src.core.models import AbstractBaseModel, DataLookup
@@ -136,7 +137,8 @@ class Seat(AbstractBaseModel):
 
     def __repr__(self) -> str:
         row = f"Row {self.row_number}" if self.row_number is not None else "No Row"
-        return f"Seat {self.section}-{row}-{self.seat_number} ({'Available' if self.is_available else 'Taken'})"
+        state = "Available" if self.is_available else "Taken"
+        return f"Seat {self.section}-{row}-{self.seat_number} ({state})"
 
 
 class Ticket(AbstractBaseModel):

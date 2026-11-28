@@ -234,6 +234,7 @@ def test_redis_atomic_falls_back_to_row_lock_when_redis_is_down(
     make_sale, redis_down, monkeypatch
 ):
     from concurrent.futures import ThreadPoolExecutor
+
     from src.core.exceptions import NoEnoughTicketException
     from tests.test_correctness import reserve
     monkeypatch.setattr(settings, "STOCK_STRATEGY", "redis_atomic")
@@ -263,6 +264,7 @@ def test_idempotent_writes_fail_closed_with_503(make_sale, client, auth, redis_d
 
 def test_lists_are_paged_and_load_relations_in_bulk(make_sale, client, auth):
     from sqlalchemy import event as sa_event
+
     from src.core.db import engine
     from tests.test_correctness import reserve
     sale = make_sale(stock=30)

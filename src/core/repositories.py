@@ -1,7 +1,7 @@
 from sqlalchemy import select
+
 from src.core.db import DbSession
 from src.core.models import DataLookup
-
 
 # TODO: CAche them in memory since this are static.
 # TODO: load to dict on startup or use tools like redis

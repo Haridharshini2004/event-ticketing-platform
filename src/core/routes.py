@@ -2,11 +2,10 @@ from fastapi.routing import APIRouter
 from sqlalchemy import select
 
 from src.account.dependencies import CurrentUser, SuperUser
+from src.audit import service as audit
 from src.core.db import DbSession
 from src.core.models import DataLookup
 from src.core.schemas import DataLookupResponseSchema, DataLookupSchema
-from src.audit import service as audit
-
 
 router = APIRouter()
 

@@ -14,20 +14,20 @@ refresh token works at most until the real user's next refresh.
 import hashlib
 import secrets
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import Request, Response
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import aliased
 
 from src.account.models import User
+from src.audit import service as audit
 from src.auth.models import RefreshToken
 from src.core.config import settings
 from src.core.db import DbSession
 from src.core.exceptions import AuthenticationErrorException, NotFoundException
 from src.core.logger import logger
 from src.core.metrics import AUTH_EVENTS
-from src.audit import service as audit
 
 COOKIE_NAME = "tf_refresh"
 COOKIE_PATH = "/api/v1/auth"  # the cookie is never sent to any other endpoint
@@ -43,7 +43,7 @@ REUSE_GRACE_SECONDS = 10
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)  # columns are naive UTC
+    return datetime.now(UTC).replace(tzinfo=None)  # columns are naive UTC
 
 
 def hash_token(raw: str) -> str:

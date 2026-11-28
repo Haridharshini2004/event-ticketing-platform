@@ -1,8 +1,11 @@
-from typing import Annotated, Any, Generator
+from collections.abc import Generator
 from contextlib import contextmanager
+from typing import Annotated, Any
+
 from fastapi import Depends
 from sqlalchemy import URL, Engine, create_engine
-from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy.orm import Session, sessionmaker
+
 from src.core.config import settings
 
 DB_USER = settings.DB_USER

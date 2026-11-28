@@ -1,15 +1,16 @@
 import uuid
-import jwt
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
+
+import jwt
 from passlib.context import CryptContext
+
 from src.account.models import User
 from src.account.repositories import UserRepository
 from src.account.schemas import UserResponseSchema
+from src.core.config import settings
 from src.core.db import DbSession
 from src.core.exceptions import InternalInvariantError
-from src.core.config import settings
-
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -45,14 +46,14 @@ class AuthService:
         token_version: int = 0,
     ) -> str:
         if expires_delta:
-            expire: datetime = datetime.now(timezone.utc) + expires_delta
+            expire: datetime = datetime.now(UTC) + expires_delta
         else:
-            expire = datetime.now(timezone.utc) + timedelta(minutes=15)
+            expire = datetime.now(UTC) + timedelta(minutes=15)
 
         to_encode: dict[str, Any] = {
             "user_id": str(user_id),
             "ver": token_version,
-            "iat": datetime.now(timezone.utc),
+            "iat": datetime.now(UTC),
             "exp": expire,
         }
 

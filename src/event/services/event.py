@@ -1,15 +1,15 @@
-from typing import Any
 import uuid
-from src.core import cache
-from src.core.db import DbSession
-from src.event.cache_keys import EVENT_LIST, event_namespace
+from typing import Any
+
 from sqlalchemy import func, select
 
+from src.core import cache
+from src.core.db import DbSession
 from src.core.exceptions import BadRequestException, NotFoundException
+from src.event.cache_keys import EVENT_LIST, event_namespace
+from src.event.models.event import Event, TicketType
 from src.event.repositories.event import EventRepository
 from src.event.schemas.event import EventResponseSchema, EventSchema
-
-from src.event.models.event import Event, TicketType
 
 
 class EventService:

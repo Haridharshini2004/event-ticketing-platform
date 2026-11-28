@@ -1,4 +1,5 @@
 import uuid
+
 from celery import shared_task
 from sqlalchemy import select
 
@@ -52,9 +53,10 @@ def finish_event_cancellations() -> None:
     """Safety net: picks up cancelled events whose refund task was lost or
     crashed part-way. Refunding is idempotent per booking."""
     from sqlalchemy import select
+
+    from src.core.models import DataLookup
     from src.event.models.event import Event
     from src.event.models.reservation import Reservation
-    from src.core.models import DataLookup
     with SessionLocal() as db:
         open_statuses = select(DataLookup.id).where(DataLookup.value.in_(
             ["reservation_status_confirmed", "reservation_status_completed"]))

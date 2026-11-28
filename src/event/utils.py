@@ -1,5 +1,6 @@
-import qrcode
 from io import BytesIO
+
+import qrcode
 
 
 def generate_qr_code(ticket_info: str):

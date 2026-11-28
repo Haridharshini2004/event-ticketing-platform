@@ -1,4 +1,5 @@
 from uuid import UUID
+
 from sqlalchemy import Date, cast, func, select
 
 from src.core.db import DbSession

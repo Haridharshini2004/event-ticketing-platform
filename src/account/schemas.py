@@ -1,5 +1,7 @@
 import uuid
-from pydantic import BaseModel, ConfigDict, Field, EmailStr
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
 from src.core.schemas import BaseResponseSchema
 
 

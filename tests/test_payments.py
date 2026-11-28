@@ -2,8 +2,8 @@
 HMACs with test secrets, so the verification code runs unmodified."""
 import hashlib
 import hmac
-import json
 import itertools
+import json
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -190,6 +190,7 @@ def test_second_payment_for_a_paid_order_is_refunded(gateway, make_sale, client,
 
 def test_verify_and_webhook_racing_fulfil_once(gateway, make_sale, client, auth):
     from concurrent.futures import ThreadPoolExecutor
+
     from src.payment.services import PaymentService
 
     sale = make_sale(stock=1)

@@ -1,10 +1,13 @@
 import uuid
+
 from fastapi import APIRouter, status
 
 from src.account.dependencies import CurrentUser
 from src.core.db import DbSession
 from src.webhook.schemas import (
-    DeliveryResponseSchema, WebhookResponseSchema, WebhookSchema,
+    DeliveryResponseSchema,
+    WebhookResponseSchema,
+    WebhookSchema,
     WebhookSecretResponseSchema,
 )
 from src.webhook.services import WebhookService

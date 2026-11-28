@@ -1,15 +1,16 @@
 from uuid import UUID
+
+from fastapi import UploadFile
 from fastapi_mail import ConnectionConfig, FastMail, MessageSchema, MessageType
 from pydantic import EmailStr
-from fastapi import UploadFile
+
 from src.account.repositories import UserRepository
-from src.core.db import SessionLocal
-from src.core.logger import logger
 from src.core.config import settings
+from src.core.db import SessionLocal
 from src.core.exceptions import NotFoundException
+from src.core.logger import logger
 from src.event.services.ticket_pass import pass_code
 from src.event.utils import generate_qr_code
-
 
 conf = ConnectionConfig(
     MAIL_USERNAME=settings.MAIL_USERNAME,

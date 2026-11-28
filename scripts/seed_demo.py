@@ -9,9 +9,9 @@ Safe to re-run: existing demo users and events are left alone.
 Logins (password demo12345): organizer@demo.com, priya@demo.com
 """
 import uuid
-from pathlib import Path
 from datetime import datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from types import SimpleNamespace
 
 from sqlalchemy import select

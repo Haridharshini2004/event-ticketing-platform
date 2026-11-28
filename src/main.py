@@ -2,20 +2,20 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
-from src.core.config import settings
-from src.core.celery_app import celery_app  # noqa: F401
-from src.auth.routes import router as auth_router
-from src.audit.routes import router as audit_router
-from src.core.routes import router as core_router
-from src.core.health import router as health_router
+
 from src.account.router import router as account_router
-from src.payment.routes import router as payment_router
+from src.audit.routes import router as audit_router
+from src.auth.routes import router as auth_router
+from src.core.celery_app import celery_app  # noqa: F401
+from src.core.config import settings
+from src.core.exceptions import register_global_exceptions
+from src.core.health import router as health_router
+from src.core.middleware import CorrelationIdMiddleware
+from src.core.routes import router as core_router
 from src.event.router import router as event_router
 from src.ledger.routes import router as ledger_router
+from src.payment.routes import router as payment_router
 from src.webhook.routes import router as webhook_router
-from src.core.exceptions import register_global_exceptions
-from src.core.middleware import CorrelationIdMiddleware
-
 
 app = FastAPI()
 

@@ -12,7 +12,6 @@ was captured but can't be turned into tickets (reservation expired or already
 paid, price changed) is refunded automatically, never kept.
 """
 import uuid
-from decimal import Decimal
 
 from sqlalchemy import select
 

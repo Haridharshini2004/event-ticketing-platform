@@ -1,15 +1,17 @@
 import uuid
 from decimal import Decimal
+
 from sqlalchemy import (
-    Index,
     CheckConstraint,
     ForeignKey,
+    Index,
     Numeric,
     String,
     UniqueConstraint,
     Uuid,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from src.core.models import AbstractBaseModel
 
 

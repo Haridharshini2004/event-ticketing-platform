@@ -10,8 +10,8 @@ and instance.
 If Redis is down the limiter fails open: rejecting every login because the
 limiter is unavailable would turn a cache outage into a full outage.
 """
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 from fastapi import Request
 from redis.exceptions import RedisError

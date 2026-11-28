@@ -9,19 +9,19 @@ by the code itself, so screenshots of a used pass are rejected too.
 import hashlib
 import hmac
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from io import BytesIO
 
 import qrcode
 
 from src.core.config import settings
-from src.core.metrics import CHECKINS
 from src.core.db import DbSession, atomic_transaction
 from src.core.exceptions import (
     BadRequestException,
     IdempotencyConflictException,
     NotFoundException,
 )
+from src.core.metrics import CHECKINS
 from src.event.enums import ReservationStatuses
 from src.event.repositories.reservation import ReservationRepository
 from src.event.schemas.reservation import CheckInResponseSchema
@@ -47,7 +47,7 @@ def parse_pass_code(code: str) -> uuid.UUID:
         reservation_id = uuid.UUID(raw_id)
     except ValueError:
         CHECKINS.labels(outcome="invalid").inc()
-        raise BadRequestException("Not a valid ticket code.")
+        raise BadRequestException("Not a valid ticket code.") from None
     if prefix != PREFIX or not hmac.compare_digest(
             signature, _signature(reservation_id)):
         CHECKINS.labels(outcome="invalid").inc()
@@ -88,7 +88,7 @@ class TicketPassService:
                     "Already checked in at "
                     f"{reservation.checked_in_at:%Y-%m-%d %H:%M} UTC.")
             reservation.checked_in_at = datetime.now(
-                timezone.utc).replace(tzinfo=None)
+                UTC).replace(tzinfo=None)
             response = CheckInResponseSchema(
                 reservation_id=reservation.id,
                 holder_email=reservation.user.email,

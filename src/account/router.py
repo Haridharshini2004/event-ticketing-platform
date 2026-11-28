@@ -1,6 +1,7 @@
 from fastapi import APIRouter
-from src.account.routers.users import router as users_router
+
 from src.account.routers.roles import router as roles_router
+from src.account.routers.users import router as users_router
 
 router = APIRouter()
 

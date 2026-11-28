@@ -1,9 +1,10 @@
 from typing import Annotated
+
 from fastapi import Depends
+
 from src.account.schemas import UserResponseSchema
 from src.account.services import UserService
 from src.core.exceptions import ForbiddenException
-
 
 CurrentUser = Annotated[UserResponseSchema,
                          Depends(UserService.get_current_user)]

@@ -4,7 +4,9 @@ from uuid import UUID
 from src.core.db import DbSession
 from src.event.repositories.analytics import AnalyticsRepository
 from src.event.schemas.analytics import (
-    DailyRevenueSchema, EventAnalyticsSchema, TicketTypeStatsSchema,
+    DailyRevenueSchema,
+    EventAnalyticsSchema,
+    TicketTypeStatsSchema,
 )
 from src.event.services.event import EventService
 

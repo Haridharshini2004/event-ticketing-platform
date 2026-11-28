@@ -1,9 +1,9 @@
 from celery import Celery
 from celery.signals import before_task_publish, task_prerun
 
+import src.core.logger  # noqa: F401 — configures JSON logging before any task runs
 from src.core.config import settings
 from src.core.middleware import get_request_id, request_id_ctx_var
-import src.core.logger  # noqa: F401 — configures JSON logging before any task runs
 
 celery_app = Celery(
     "event_ticketing",

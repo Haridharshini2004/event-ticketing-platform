@@ -1,6 +1,8 @@
 from typing import Any
 from uuid import UUID
+
 from sqlalchemy import func, or_, select, update
+
 from src.account.models import User
 from src.core.db import DbSession
 from src.core.logger import logger

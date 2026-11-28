@@ -1,23 +1,24 @@
 from uuid import UUID
+
 from fastapi import BackgroundTasks, Header, Request, Response
 from fastapi.routing import APIRouter
 
 from src.account.dependencies import CurrentUser
-from src.core.config import settings
 from src.core import rate_limit
+from src.core.config import settings
 from src.core.db import DbSession
-from src.core.pagination import Paging
 from src.core.idempotency import IdempotencyService
-
+from src.core.pagination import Paging
 from src.event.background_tasks import send_email
-from src.event.schemas.reservation import CancelBookingResponseSchema, MyReservationSchema
-from src.event.services.cancellation import CancellationService
-from src.event.services.ticket_pass import TicketPassService
-from src.event.services.reservation import ReservationService
 from src.event.schemas.reservation import (
+    CancelBookingResponseSchema,
+    MyReservationSchema,
     PurchaseRequestSchema,
-    PurchaseResponseSchema
+    PurchaseResponseSchema,
 )
+from src.event.services.cancellation import CancellationService
+from src.event.services.reservation import ReservationService
+from src.event.services.ticket_pass import TicketPassService
 
 router = APIRouter(prefix="/reservations")
 
