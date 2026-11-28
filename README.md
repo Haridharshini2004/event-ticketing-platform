@@ -157,7 +157,10 @@ fastapi dev main.py
 | `/api/v1/events` | GET | List all events |
 | `/api/v1/events` | POST | Create a new event |
 | `/api/v1/events/{id}/reservations` | POST | Reserve a ticket for a specific event |
-| `/api/v1/reservations/{id}/payments` | POST | Create Payment for a current user reservations|
+| `/api/v1/reservations/{id}/payments` | POST | Instant payment (only with `PAYMENT_PROVIDER=fake`) |
+| `/api/v1/reservations/{id}/payments/razorpay/order` | POST | Create a Razorpay order for the reservation |
+| `/api/v1/reservations/{id}/payments/razorpay/verify` | POST | Confirm a completed Razorpay Checkout |
+| `/api/v1/payments/razorpay/webhook` | POST | Razorpay `payment.captured` webhook (HMAC-signed) |
 | `/api/v1/reservations/me` | GET | Get all reservations for a current user|
 | `/api/v1/event/{id}/ticket_types` | GET | List all available ticket types for a specific event |
 
@@ -179,6 +182,22 @@ fastapi dev main.py
 **Ledger**: each purchase writes a balanced debit/credit pair in the same DB transaction. `POST /api/v1/ledger/events/{event_id}/payouts` settles to the organizer, less a 5% fee.
 
 **Tests**: `docker compose exec api pytest` (rebuild the image first).
+
+## Payments and Access
+
+**Payments** (`PAYMENT_PROVIDER`). `fake` (default) completes `POST /reservations/{id}/payments` instantly and is used by tests and load tests. `razorpay` turns that endpoint off and uses Razorpay Checkout:
+
+1. `POST .../payments/razorpay/order`: the server prices the reservation and returns `order_id`, `amount` (paise), `currency` and `key_id` for Checkout.
+2. The browser runs Checkout, then posts its `razorpay_order_id`, `razorpay_payment_id` and `razorpay_signature` to `.../razorpay/verify`. The server checks the signature, confirms the payment with Razorpay (capturing it if only authorized) and issues the tickets.
+3. Razorpay's signed `payment.captured` webhook does the same, for buyers who close the tab before step 2.
+
+Both paths are idempotent per payment. A captured payment that can't become tickets (reservation expired or already paid, or price changed) is refunded automatically.
+
+**Access**: sign-up accepts only roles marked `self_assignable` (seeded: attendee, organizer). Creating roles or lookups and listing users needs an admin; there is no API to become one:
+
+```bash
+docker compose exec api python -m scripts.make_superuser you@example.com
+```
 
 ## Traffic, Integrations, and Operations
 

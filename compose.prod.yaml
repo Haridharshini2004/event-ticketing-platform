@@ -1,4 +1,6 @@
 # Runs on the EC2 host. Postgres is RDS; settings come from .env.prod.
+# Redis: add `-f compose.prod.redis.yaml` to run it on this host, or point
+# REDIS_URL / CELERY_* at ElastiCache (terraform -var managed_redis=true).
 x-app: &app
   build:
     context: .
@@ -6,15 +8,27 @@ x-app: &app
   image: event_ticketing:prod
   env_file: .env.prod
   restart: unless-stopped
-  depends_on:
-    redis:
-      condition: service_healthy
 
 services:
+  # The only service with public ports; it terminates TLS.
+  caddy:
+    image: caddy:2.8.4-alpine
+    restart: unless-stopped
+    env_file: .env.prod
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/prod/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data   # certificates; losing it means re-issuing
+      - caddy_config:/config
+    depends_on:
+      - api
+
   api:
     <<: *app
-    ports:
-      - "80:8000"
+    expose:
+      - "8000"
 
   celery_worker:
     <<: *app
@@ -24,17 +38,6 @@ services:
     <<: *app
     command: celery -A src.core.celery_app beat --loglevel=info
 
-  redis:
-    image: redis:7-alpine
-    command: redis-server --appendonly yes
-    restart: unless-stopped
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
 volumes:
-  redis_data:
+  caddy_data:
+  caddy_config:

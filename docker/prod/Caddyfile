@@ -1,0 +1,12 @@
+# DOMAIN set (e.g. tickets.example.com): Caddy gets a Let's Encrypt
+# certificate, renews it, and redirects HTTP to HTTPS.
+# DOMAIN unset: plain HTTP on :80, only for a first smoke test.
+{$DOMAIN::80} {
+	encode gzip
+	reverse_proxy api:8000
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+}

@@ -1,0 +1,33 @@
+# Redis on the same host as the app. Simple and free, but if the instance is
+# lost so are queue positions, idempotency keys and stock counters (stock is
+# rebuilt from Postgres by the reconciliation task; the rest is not).
+services:
+  redis:
+    image: redis:7.4-alpine
+    command: redis-server --appendonly yes --appendfsync everysec
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  celery_worker:
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  celery_beat:
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  redis_data:

@@ -35,9 +35,17 @@ resource "aws_security_group" "api" {
   vpc_id      = data.aws_vpc.default.id
 
   ingress {
-    description = "HTTP"
+    description = "HTTP: Let's Encrypt challenges and the redirect to HTTPS"
     from_port   = 80
     to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = var.http_cidrs
+  }
+
+  ingress {
+    description = "HTTPS, terminated by Caddy"
+    from_port   = 443
+    to_port     = 443
     protocol    = "tcp"
     cidr_blocks = var.http_cidrs
   }
@@ -189,4 +197,98 @@ resource "aws_instance" "api" {
   lifecycle {
     ignore_changes = [ami] # a new AMI release must not replace the server
   }
+}
+
+# A fixed address, so the domain's DNS record survives instance replacement.
+resource "aws_eip" "api" {
+  instance = aws_instance.api.id
+  domain   = "vpc"
+}
+
+# --- cost guard ---
+
+resource "aws_budgets_budget" "monthly" {
+  name         = "${var.name}-monthly"
+  budget_type  = "COST"
+  limit_amount = tostring(var.monthly_budget_usd)
+  limit_unit   = "USD"
+  time_unit    = "MONTHLY"
+
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 80
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "ACTUAL"
+    subscriber_email_addresses = [var.budget_email]
+  }
+
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 100
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "FORECASTED"
+    subscriber_email_addresses = [var.budget_email]
+  }
+}
+
+# --- optional managed Redis (-var managed_redis=true) ---
+# A primary and a replica in different AZs with automatic failover, so losing
+# one node or the API instance keeps queues, idempotency keys and counters.
+
+resource "aws_security_group" "redis" {
+  count       = var.managed_redis ? 1 : 0
+  name_prefix = "${var.name}-redis-"
+  vpc_id      = data.aws_vpc.default.id
+
+  ingress {
+    description     = "Redis, from the API instance only"
+    from_port       = 6379
+    to_port         = 6379
+    protocol        = "tcp"
+    security_groups = [aws_security_group.api.id]
+  }
+}
+
+resource "aws_elasticache_subnet_group" "redis" {
+  count      = var.managed_redis ? 1 : 0
+  name       = "${var.name}-redis"
+  subnet_ids = data.aws_subnets.default.ids
+}
+
+resource "random_password" "redis" {
+  count   = var.managed_redis ? 1 : 0
+  length  = 32
+  special = false
+}
+
+resource "aws_elasticache_replication_group" "redis" {
+  count                = var.managed_redis ? 1 : 0
+  replication_group_id = "${var.name}-redis"
+  description          = "${var.name} cache, queue, idempotency and Celery broker"
+  engine               = "redis"
+  engine_version       = "7.1"
+  node_type            = var.redis_node_type
+  parameter_group_name = "default.redis7" # volatile-lru: keys without a TTL (stock counters) are never evicted
+  port                 = 6379
+
+  num_cache_clusters         = 2
+  automatic_failover_enabled = true
+  multi_az_enabled           = true
+
+  subnet_group_name  = aws_elasticache_subnet_group.redis[0].name
+  security_group_ids = [aws_security_group.redis[0].id]
+
+  at_rest_encryption_enabled = true
+  transit_encryption_enabled = true
+  auth_token                 = random_password.redis[0].result
+
+  snapshot_retention_limit = 1
+}
+
+locals {
+  redis_base_url = var.managed_redis ? format(
+    "rediss://:%s@%s:6379",
+    random_password.redis[0].result,
+    aws_elasticache_replication_group.redis[0].primary_endpoint_address,
+  ) : null
 }
