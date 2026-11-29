@@ -32,27 +32,37 @@ _KEY = hmac.new(settings.SECRET_KEY.encode(), b"ticket-pass-v1",
                 hashlib.sha256).digest()
 
 
-def _signature(reservation_id: uuid.UUID) -> str:
-    return hmac.new(_KEY, str(reservation_id).encode(),
-                    hashlib.sha256).hexdigest()[:32]
+def _signature(reservation_id: uuid.UUID, version: int = 0) -> str:
+    # Version 0 signs just the id, so passes issued before versioning still work.
+    message = str(reservation_id) if version == 0 else f"{reservation_id}:{version}"
+    return hmac.new(_KEY, message.encode(), hashlib.sha256).hexdigest()[:32]
 
 
-def pass_code(reservation_id: uuid.UUID) -> str:
-    return f"{PREFIX}.{reservation_id}.{_signature(reservation_id)}"
+def pass_code(reservation_id: uuid.UUID, version: int = 0) -> str:
+    if version == 0:
+        return f"{PREFIX}.{reservation_id}.{_signature(reservation_id)}"
+    return f"{PREFIX}.{reservation_id}.{version}.{_signature(reservation_id, version)}"
 
 
-def parse_pass_code(code: str) -> uuid.UUID:
+def parse_pass_code(code: str) -> tuple[uuid.UUID, int]:
+    """Returns (reservation id, pass version) for a correctly signed code."""
     try:
-        prefix, raw_id, signature = code.strip().split(".")
+        parts = code.strip().split(".")
+        if len(parts) == 3:
+            prefix, raw_id, signature = parts
+            version = 0
+        else:
+            prefix, raw_id, raw_version, signature = parts
+            version = int(raw_version)
         reservation_id = uuid.UUID(raw_id)
     except ValueError:
         CHECKINS.labels(outcome="invalid").inc()
         raise BadRequestException("Not a valid ticket code.") from None
     if prefix != PREFIX or not hmac.compare_digest(
-            signature, _signature(reservation_id)):
+            signature, _signature(reservation_id, version)):
         CHECKINS.labels(outcome="invalid").inc()
         raise BadRequestException("Not a valid ticket code.")
-    return reservation_id
+    return reservation_id, version
 
 
 class TicketPassService:
@@ -66,20 +76,24 @@ class TicketPassService:
         if reservation.status.value != ReservationStatuses.COMPLETED.value:
             raise BadRequestException("Only paid reservations have a ticket.")
         buffer = BytesIO()
-        qrcode.make(pass_code(reservation_id)).save(buffer, format="PNG")
+        qrcode.make(pass_code(reservation_id, reservation.pass_version)).save(buffer, format="PNG")
         return buffer.getvalue()
 
     @staticmethod
     def check_in(db: DbSession, event_id: uuid.UUID,
                  code: str) -> CheckInResponseSchema:
         """Caller must already have checked the user organizes event_id."""
-        reservation_id = parse_pass_code(code)
+        reservation_id, version = parse_pass_code(code)
         with atomic_transaction(db):
             # The lock makes two scanners at two gates admit a pass once.
             reservation = ReservationRepository.get_reservation_for_update(
                 db, reservation_id)
             if not reservation or reservation.event_id != event_id:
                 raise NotFoundException("This ticket is not for this event.")
+            if version != reservation.pass_version:
+                CHECKINS.labels(outcome="replaced").inc()
+                raise BadRequestException(
+                    "This pass was replaced: the ticket was transferred to someone else.")
             if reservation.status.value != ReservationStatuses.COMPLETED.value:
                 raise BadRequestException("This ticket has not been paid for.")
             if reservation.checked_in_at is not None:

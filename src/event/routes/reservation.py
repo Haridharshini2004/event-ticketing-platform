@@ -15,10 +15,12 @@ from src.event.schemas.reservation import (
     MyReservationSchema,
     PurchaseRequestSchema,
     PurchaseResponseSchema,
+    TransferSchema,
 )
 from src.event.services.cancellation import CancellationService
 from src.event.services.reservation import ReservationService
 from src.event.services.ticket_pass import TicketPassService
+from src.event.services.transfer import TransferService
 
 router = APIRouter(prefix="/reservations")
 
@@ -82,6 +84,17 @@ def cancel_booking(
     before the event). Safe to retry: a second call returns 409."""
     rate_limit.hit(rate_limit.PAY, str(current_user.id))
     return CancellationService.cancel_booking(db, reservation_id, current_user.id)
+
+
+@router.post("/{reservation_id}/transfer")
+def transfer_booking(
+    db: DbSession, reservation_id: UUID, payload: TransferSchema, current_user: CurrentUser,
+) -> dict[str, str]:
+    """Give a paid booking to another account. Your pass stops working; the
+    recipient sees the ticket in My tickets with a new pass."""
+    rate_limit.hit(rate_limit.PAY, str(current_user.id))
+    recipient = TransferService.transfer(db, reservation_id, current_user.id, payload.email)
+    return {"detail": f"Ticket sent to {recipient}."}
 
 
 @router.get(

@@ -62,11 +62,18 @@ class Reservation(AbstractBaseModel):
     discount_amount: Mapped[Decimal] = mapped_column(
         Numeric(10, 2), nullable=False, default=Decimal("0"), server_default="0")
 
+    # Bumped on transfer: part of the signed QR, so the previous holder's
+    # pass (or a screenshot of it) stops working.
+    pass_version: Mapped[int] = mapped_column(Integer(), nullable=False, default=0, server_default="0")
+    # Who paid, when the booking has been transferred to someone else.
+    transferred_from_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(), ForeignKey("users.id"), nullable=True)
+
     # Set once at the door; a second scan of the same QR is rejected.
     checked_in_at: Mapped[datetime | None] = mapped_column(DateTime())
 
-    # Relationships
-    user: Mapped["User"] = relationship()
+    # Relationships (user_id, not transferred_from_id: both point at users)
+    user: Mapped["User"] = relationship(foreign_keys=[user_id])
 
     event: Mapped["Event"] = relationship()
 

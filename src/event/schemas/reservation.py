@@ -84,7 +84,7 @@ def _cancel_info(r) -> dict:
     deadline = r.event.start_time - timedelta(hours=settings.CANCELLATION_CUTOFF_HOURS)
     if status == "confirmed":
         return {"can_cancel": r.expires_at > now}
-    if status == "completed" and not r.checked_in_at:
+    if status == "completed" and not r.checked_in_at and not r.transferred_from_id:
         return {"can_cancel": r.event.canceled_at is not None or now < deadline,
                 "refundable_until": deadline}
     return {}
@@ -107,6 +107,7 @@ class MyReservationSchema(BaseModel):
     checked_in_at: datetime | None
     created_at: datetime
     seats: list[str] = Field(default_factory=list, description="Seat labels, e.g. A1")
+    received_by_transfer: bool = False
     event_canceled: bool = False
     can_cancel: bool = False
     refundable_until: datetime | None = None
@@ -124,6 +125,7 @@ class MyReservationSchema(BaseModel):
             created_at=r.created_at,
             event_canceled=r.event.canceled_at is not None,
             seats=_seat_labels(r),
+            received_by_transfer=r.transferred_from_id is not None,
             **_cancel_info(r),
         )
 
@@ -143,3 +145,7 @@ class CheckInResponseSchema(BaseModel):
 class CancelBookingResponseSchema(BaseModel):
     status: str
     refunded_amount: Decimal
+
+
+class TransferSchema(BaseModel):
+    email: str = Field(min_length=3, max_length=50)

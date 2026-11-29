@@ -100,6 +100,10 @@ class CancellationService:
             elif status == ReservationStatuses.COMPLETED.value:
                 if reservation.checked_in_at:
                     raise BadRequestException("This ticket has already been used.")
+                if reservation.transferred_from_id:
+                    raise BadRequestException(
+                        "Transferred tickets can't be refunded; the refund would go to the "
+                        "original buyer. You can transfer it on instead.")
                 if not reservation.event.canceled_at and _now() >= refund_deadline(reservation.event):
                     raise BadRequestException(
                         f"Bookings can be cancelled up to {settings.CANCELLATION_CUTOFF_HOURS} "

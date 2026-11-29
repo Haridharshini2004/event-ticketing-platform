@@ -37,6 +37,27 @@ export default function MyTickets() {
   const [qrFor, setQrFor] = useState<string | null>(null);
   const closeQr = useCallback(() => setQrFor(null), []);
   const [cancelling, setCancelling] = useState<MyReservation | null>(null);
+  const [transferring, setTransferring] = useState<MyReservation | null>(null);
+  const closeTransfer = useCallback(() => setTransferring(null), []);
+  const [recipient, setRecipient] = useState("");
+  const [transferError, setTransferError] = useState<string | null>(null);
+
+  async function confirmTransfer() {
+    if (!transferring) return;
+    setBusy(true);
+    setTransferError(null);
+    try {
+      const outcome = await api.transferBooking(transferring.id, recipient.trim());
+      setResult({ kind: "success", text: `${outcome.detail} Your pass for it no longer works.` });
+      setTransferring(null);
+      setRecipient("");
+      reload();
+    } catch (err) {
+      setTransferError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   const closeCancel = useCallback(() => setCancelling(null), []);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ kind: "success" | "error"; text: string } | null>(null);
@@ -77,6 +98,7 @@ export default function MyTickets() {
                 <p className="muted">{eventDate(r.event_start_time)} · {r.venue}, {r.location}</p>
                 <p>{r.ticket_quantity} × {r.ticket_type_name} · <strong>{money(r.total_price)}</strong></p>
                 {r.seats.length > 0 && <p className="small">Seats: <strong>{r.seats.join(", ")}</strong></p>}
+                {r.received_by_transfer && <p className="small muted">Sent to you by a friend</p>}
                 {r.checked_in_at && <p className="small success">Checked in {utc(r.checked_in_at).toLocaleString("en-IN")}</p>}
                 {r.event_canceled && <p className="small warn">The organizer cancelled this event{r.status === "refunded" ? "; you've been refunded in full." : "."}</p>}
                 {r.status === "completed" && r.can_cancel && r.refundable_until && (
@@ -91,6 +113,9 @@ export default function MyTickets() {
                     <Link className="btn btn-primary" to={`/checkout/${r.id}`}>Pay now</Link>
                   </>
                 )}
+                {r.status === "completed" && !r.checked_in_at && !r.event_canceled && (
+                  <button className="btn btn-ghost btn-sm" onClick={() => { setTransferring(r); setTransferError(null); }}>Transfer</button>
+                )}
                 {r.can_cancel && <button className="btn btn-ghost btn-sm" onClick={() => setCancelling(r)}>Cancel booking</button>}
               </div>
             </article>
@@ -98,6 +123,18 @@ export default function MyTickets() {
         })}
       </div>
       {qrFor && <QrModal reservationId={qrFor} onClose={closeQr} />}
+      {transferring && (
+        <ConfirmDialog title="Send this ticket to a friend" confirmLabel="Transfer ticket" busy={busy}
+          onConfirm={confirmTransfer} onCancel={closeTransfer}>
+          <p><strong>{transferring.event_name}</strong>: {transferring.ticket_quantity} × {transferring.ticket_type_name}{transferring.seats.length ? ` (seats ${transferring.seats.join(", ")})` : ""}</p>
+          <div className="field">
+            <label htmlFor="recipient">Their TicketFlow account email</label>
+            <input id="recipient" type="email" required value={recipient} onChange={(e) => setRecipient(e.target.value)} autoFocus />
+          </div>
+          <p className="muted small">They get a new pass instantly and your QR code stops working. Transferred tickets can't be refunded.</p>
+          <Alert>{transferError}</Alert>
+        </ConfirmDialog>
+      )}
       {cancelling && (
         <ConfirmDialog
           title={cancelling.status === "completed" ? "Cancel and get a refund?" : "Release these seats?"}

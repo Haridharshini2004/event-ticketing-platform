@@ -9,6 +9,7 @@ from src.core.config import settings
 from src.core.db import SessionLocal
 from src.core.exceptions import NotFoundException
 from src.core.logger import logger
+from src.event.models.reservation import Reservation
 from src.event.services.ticket_pass import pass_code
 from src.event.utils import generate_qr_code
 
@@ -29,7 +30,9 @@ conf = ConnectionConfig(
 def create_attachments(reservation_id) -> list[UploadFile]:
     """The same signed entry pass the app shows, so the emailed QR works at
     the door. One pass per reservation: check-in admits the whole booking."""
-    qr_image = generate_qr_code(pass_code(reservation_id))
+    with SessionLocal() as db:
+        version = db.get(Reservation, reservation_id).pass_version
+    qr_image = generate_qr_code(pass_code(reservation_id, version))
     return [UploadFile(file=qr_image, filename="ticket.png")]
 
 

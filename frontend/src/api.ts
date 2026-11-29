@@ -170,6 +170,8 @@ export const api = {
     request(`/reservations/${reservationId}/payments/razorpay/verify`, { method: "POST", body }),
 
   myReservations: () => request<MyReservation[]>("/reservations/me"),
+  transferBooking: (reservationId: string, email: string) =>
+    request<{ detail: string }>(`/reservations/${reservationId}/transfer`, { method: "POST", body: { email } }),
   cancelBooking: (reservationId: string) =>
     request<{ status: string; refunded_amount: string }>(`/reservations/${reservationId}/cancel`, { method: "POST" }),
   cancelEvent: (eventId: string, reason: string) =>

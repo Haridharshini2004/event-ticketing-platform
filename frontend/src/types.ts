@@ -61,6 +61,7 @@ export interface MyReservation {
   checked_in_at: string | null;
   created_at: string;
   seats: string[];
+  received_by_transfer: boolean;
   event_canceled: boolean;
   can_cancel: boolean;
   refundable_until: string | null;
