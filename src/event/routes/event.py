@@ -25,6 +25,8 @@ from src.event.schemas.reservation import (
     ReservationSchema,
 )
 from src.event.schemas.ticket import (
+    SeatLayoutSchema,
+    SeatSectionSchema,
     TicketTypeCreateSchema,
     TicketTypeResponseSchema,
     TicketTypeUpdateSchema,
@@ -34,6 +36,7 @@ from src.event.services.cancellation import CancellationService
 from src.event.services.event import EventService
 from src.event.services.image import MAX_IMAGE_BYTES, EventImageService
 from src.event.services.reservation import ReservationService
+from src.event.services.seating import SeatingService
 from src.event.services.ticket_pass import TicketPassService
 from src.event.services.ticket_type import TicketTypeService
 from src.event.services.waiting_queue import WaitingQueueService
@@ -123,6 +126,24 @@ def update_ticket_type(
 ) -> TicketTypeResponseSchema:
     EventService.get_owned_event(db, event_id, current_user.id)
     return TicketTypeService.update_ticket_type(db, ticket_type, event_id, ticket_type_id)
+
+
+@router.post("/{event_id}/ticket_types/{ticket_type_id}/seats", status_code=201)
+def create_seat_layout(
+    db: DbSession, event_id: UUID, ticket_type_id: UUID,
+    payload: SeatLayoutSchema, current_user: CurrentUser,
+) -> dict[str, int]:
+    """Organizer only: make this ticket type a seated section (rows x seats)."""
+    EventService.get_owned_event(db, event_id, current_user.id)
+    created = SeatingService.create_layout(db, event_id, ticket_type_id,
+                                           payload.rows, payload.seats_per_row)
+    return {"seats": created}
+
+
+@router.get("/{event_id}/seats")
+def get_seat_map(db: DbSession, event_id: UUID) -> list[SeatSectionSchema]:
+    """Seat maps for every seated ticket type, with live availability."""
+    return SeatingService.seat_map(db, event_id)
 
 
 @router.post("/{event_id}/reservations")

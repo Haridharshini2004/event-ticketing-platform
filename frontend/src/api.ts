@@ -1,6 +1,6 @@
 import type {
   Analytics, CheckIn, CheckoutSummary, EventItem, EventReservation, MyReservation,
-  AuditEvent, PaymentConfig, Payout, QueueStatus, RazorpayOrder, Reservation, Role, Session, TicketType, User,
+  AuditEvent, PaymentConfig, SeatSection, Payout, QueueStatus, RazorpayOrder, Reservation, Role, Session, TicketType, User,
 } from "./types";
 
 const BASE = "/api/v1";
@@ -140,10 +140,15 @@ export const api = {
   createTicketType: (eventId: string, body: { name: string; description: string; price: string; total_tickets: number }) =>
     request<TicketType>(`/events/${eventId}/ticket_types`, { method: "POST", body }),
 
-  reserve: (eventId: string, ticketTypeId: string, quantity: number, idempotencyKey: string) =>
+  reserve: (eventId: string, ticketTypeId: string, quantity: number, idempotencyKey: string, seatIds?: string[]) =>
     request<Reservation>(`/events/${eventId}/reservations`, {
-      method: "POST", idempotencyKey, body: { ticket_type_id: ticketTypeId, ticket_quantity: quantity },
+      method: "POST", idempotencyKey,
+      body: { ticket_type_id: ticketTypeId, ticket_quantity: quantity, ...(seatIds?.length ? { seat_ids: seatIds } : {}) },
     }),
+  seatMap: (eventId: string) => request<SeatSection[]>(`/events/${eventId}/seats`),
+  createSeatLayout: (eventId: string, ticketTypeId: string, rows: number, seatsPerRow: number) =>
+    request<{ seats: number }>(`/events/${eventId}/ticket_types/${ticketTypeId}/seats`, {
+      method: "POST", body: { rows, seats_per_row: seatsPerRow } }),
   joinQueue: (eventId: string) => request<QueueStatus>(`/events/${eventId}/queue/join`, { method: "POST" }),
   queueStatus: (eventId: string) => request<QueueStatus>(`/events/${eventId}/queue/status`),
 

@@ -45,6 +45,7 @@ from src.event.schemas.reservation import (
     ReservationSchema,
     TransactionResponseSchema,
 )
+from src.event.services.seating import SeatingService
 from src.event.services.stock import StockDecrementResult, StockService
 from src.event.services.waiting_queue import WaitingQueueService
 from src.ledger.services import LedgerService
@@ -67,6 +68,7 @@ class ReservationService:
         serialized_data["user_id"] = current_user.id
         ticket_type_id = serialized_data.get("ticket_type_id")
         ticket_quantity = serialized_data.get("ticket_quantity")
+        seat_ids = serialized_data.pop("seat_ids", None)
 
         # VALIDATION of the ticket type belongs to event
         ticket_type: TicketType | None = TicketTypeRepository.get_ticket_type(
@@ -90,6 +92,8 @@ class ReservationService:
 
         serialized_data["status"] = reservation_confirmed_status
 
+        seat_ids = SeatingService.check_selection(db, ticket_type_id, seat_ids, ticket_quantity)
+
         event: Event = db.get(Event, event_id)
         if event.canceled_at:
             raise BadRequestException("This event has been cancelled.")
@@ -110,7 +114,8 @@ class ReservationService:
                     reservation.id,
                     event_id,
                     ticket_type_id,
-                    ticket_quantity
+                    ticket_quantity,
+                    seat_ids,
                 )
 
                 db.refresh(reservation)
@@ -183,6 +188,7 @@ class ReservationService:
         event_id: uuid.UUID,
         ticket_type_id: uuid.UUID,
         ticket_quantity: int,
+        seat_ids: list[uuid.UUID] | None = None,
     ) -> list[Ticket]:
         ticket_status: DataLookup | None = DataLookupRepository.get_status_by_type(
             db,
@@ -199,12 +205,12 @@ class ReservationService:
         if settings.STOCK_STRATEGY == "redis_atomic":
             return ReservationService._create_tickets_redis_atomic(
                 db, reservation_id, event_id, ticket_type_id,
-                ticket_quantity, ticket_status.id
+                ticket_quantity, ticket_status.id, seat_ids
             )
 
         return ReservationService._create_tickets_db_lock(
             db, reservation_id, event_id, ticket_type_id,
-            ticket_quantity, ticket_status.id
+            ticket_quantity, ticket_status.id, seat_ids
         )
 
     @staticmethod
@@ -215,6 +221,7 @@ class ReservationService:
         ticket_type_id: uuid.UUID,
         ticket_quantity: int,
         ticket_status_id: uuid.UUID,
+        seat_ids: list[uuid.UUID] | None = None,
     ) -> list[Ticket]:
         t_type: TicketType | None = TicketTypeRepository.get_ticket_type(
             db=db,
@@ -240,7 +247,8 @@ class ReservationService:
             reservation_id,
             ticket_quantity,
             ticket_status_id,
-            ticket_type_id
+            ticket_type_id,
+            seat_ids,
         )
 
         t_type.update_remaining_tickets(ticket_quantity)
@@ -255,6 +263,7 @@ class ReservationService:
         ticket_type_id: uuid.UUID,
         ticket_quantity: int,
         ticket_status_id: uuid.UUID,
+        seat_ids: list[uuid.UUID] | None = None,
     ) -> list[Ticket]:
         # No row lock needed here: Redis is what rejects overselling, so
         # this read is just for existence + a seed value if Redis is empty.
@@ -285,7 +294,7 @@ class ReservationService:
             logger.warning("Redis unavailable; using db_lock for this booking")
             return ReservationService._create_tickets_db_lock(
                 db, reservation_id, event_id, ticket_type_id,
-                ticket_quantity, ticket_status_id)
+                ticket_quantity, ticket_status_id, seat_ids)
 
         if decrement_result == StockDecrementResult.NOT_SEEDED:
             raise InternalInvariantError(
@@ -303,7 +312,8 @@ class ReservationService:
                 reservation_id,
                 ticket_quantity,
                 ticket_status_id,
-                ticket_type_id
+                ticket_type_id,
+                seat_ids,
             )
 
             if not TicketTypeRepository.decrement_remaining_tickets(

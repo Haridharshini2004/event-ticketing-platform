@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from src.core.db import DbSession
+from src.event.models.event import Ticket
 from src.event.models.reservation import Reservation
 
 
@@ -52,6 +53,7 @@ class ReservationRepository:
                 selectinload(Reservation.event),
                 selectinload(Reservation.ticket_type),
                 selectinload(Reservation.status),
+                selectinload(Reservation.tickets).selectinload(Ticket.seat),
             )
             .order_by(Reservation.created_at.desc(), Reservation.id)
             .limit(limit).offset(offset)

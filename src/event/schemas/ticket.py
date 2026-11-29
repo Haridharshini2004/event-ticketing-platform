@@ -76,3 +76,22 @@ class TicketTypeUpdateSchema(UpdateTicketTypeSchema):
     description: str | None = Field(default=None, max_length=1000)
     price: Decimal | None = Field(default=None, ge=0, le=1_000_000, max_digits=9, decimal_places=2)
     total_tickets: int | None = Field(default=None, gt=0, le=1_000_000)
+
+
+class SeatLayoutSchema(BaseModel):
+    rows: int = Field(ge=1, le=52)
+    seats_per_row: int = Field(ge=1, le=60)
+
+
+class SeatSchema(BaseModel):
+    id: uuid.UUID
+    label: str
+    row: int
+    number: int
+    available: bool
+
+
+class SeatSectionSchema(BaseModel):
+    ticket_type_id: uuid.UUID
+    section: str
+    seats: list[SeatSchema]

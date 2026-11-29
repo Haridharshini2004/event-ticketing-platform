@@ -65,7 +65,9 @@ class Reservation(AbstractBaseModel):
 
     ticket_type: Mapped["TicketType"] = relationship()
 
-    tickets: Mapped["Ticket"] = relationship()
+    # One ticket per seat/admission. (Was annotated as a single Ticket, which
+    # made SQLAlchemy treat it as one-to-one.)
+    tickets: Mapped[list["Ticket"]] = relationship(viewonly=True)
 
     status: Mapped["DataLookup"] = relationship()
 

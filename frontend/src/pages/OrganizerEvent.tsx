@@ -5,7 +5,7 @@ import { Alert, ConfirmDialog, EventImage, Spinner } from "../components/ui";
 import { eventDate, money, percent } from "../format";
 import { eventPhoto } from "../eventPhotos";
 import { useFlash, useLoad } from "../hooks";
-import type { Analytics, CheckIn } from "../types";
+import type { Analytics, CheckIn, TicketType } from "../types";
 
 function RevenueChart({ daily }: { daily: Analytics["daily"] }) {
   if (daily.length === 0) return <p className="muted">No sales yet.</p>;
@@ -39,11 +39,33 @@ export default function OrganizerEvent() {
   const [photo, setPhoto] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const seatSections = useLoad(() => api.seatMap(id), [id]);
+  const seated = new Set(seatSections.data?.map((s) => s.ticket_type_id));
+  const [layoutFor, setLayoutFor] = useState<TicketType | null>(null);
+  const closeLayout = useCallback(() => setLayoutFor(null), []);
+  const [layout, setLayout] = useState({ rows: "", perRow: "" });
+  const [layoutBusy, setLayoutBusy] = useState(false);
+  const [layoutError, setLayoutError] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const closeConfirm = useCallback(() => setConfirmCancel(false), []);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelBusy, setCancelBusy] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+
+  async function createLayout() {
+    if (!layoutFor) return;
+    setLayoutBusy(true);
+    setLayoutError(null);
+    try {
+      await api.createSeatLayout(id, layoutFor.id, Number(layout.rows), Number(layout.perRow));
+      setLayoutFor(null);
+      seatSections.reload();
+    } catch (err) {
+      setLayoutError((err as Error).message);
+    } finally {
+      setLayoutBusy(false);
+    }
+  }
 
   async function cancelEvent() {
     setCancelBusy(true);
@@ -174,7 +196,7 @@ export default function OrganizerEvent() {
       <section className="card">
         <h2>Ticket types</h2>
         <table className="table">
-          <thead><tr><th>Name</th><th>Price</th><th>Sold</th><th>Remaining</th><th>Sell-through</th></tr></thead>
+          <thead><tr><th>Name</th><th>Price</th><th>Sold</th><th>Remaining</th><th>Sell-through</th><th>Seating</th></tr></thead>
           <tbody>
             {types.data?.map((t) => {
               const stats = a?.ticket_types.find((x) => x.ticket_type_id === t.id);
@@ -182,10 +204,14 @@ export default function OrganizerEvent() {
                 <tr key={t.id}>
                   <td>{t.name}</td><td>{money(t.price)}</td><td>{stats?.sold ?? 0}</td><td>{t.remaining_tickets}</td>
                   <td>{stats ? percent(stats.sell_through_rate) : "0%"}</td>
+                  <td>{seated.has(t.id) ? "Assigned seats"
+                    : t.remaining_tickets === t.total_tickets
+                      ? <button className="btn btn-ghost btn-sm" onClick={() => setLayoutFor(t)}>Add seat map</button>
+                      : "General admission"}</td>
                 </tr>
               );
             })}
-            {types.data?.length === 0 && <tr><td colSpan={5} className="muted">None yet.</td></tr>}
+            {types.data?.length === 0 && <tr><td colSpan={6} className="muted">None yet.</td></tr>}
           </tbody>
         </table>
         <form className="form inline-form" onSubmit={addTicketType}>
@@ -216,6 +242,19 @@ export default function OrganizerEvent() {
         )}
         <Alert>{bookings.error}</Alert>
       </section>
+
+      {layoutFor && (
+        <ConfirmDialog title={`Seat map for ${layoutFor.name}`} confirmLabel="Create seat map" busy={layoutBusy}
+          onCancel={closeLayout} onConfirm={createLayout}>
+          <p className="muted">Buyers will pick exact seats. Rows × seats per row must equal {layoutFor.total_tickets}.</p>
+          <div className="inline-form">
+            <input type="number" min={1} max={52} aria-label="Rows" placeholder="Rows" value={layout.rows} onChange={(e) => setLayout({ ...layout, rows: e.target.value })} />
+            <input type="number" min={1} max={60} aria-label="Seats per row" placeholder="Seats per row" value={layout.perRow} onChange={(e) => setLayout({ ...layout, perRow: e.target.value })} />
+          </div>
+          <p className="small muted">= {Number(layout.rows) * Number(layout.perRow) || 0} seats</p>
+          <Alert>{layoutError}</Alert>
+        </ConfirmDialog>
+      )}
 
       {!event.data.canceled_at && (
         <section className="card danger-zone">

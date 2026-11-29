@@ -317,3 +317,18 @@ section.card { margin-bottom: 20px; }
 .danger-zone { border-color: var(--danger-soft); }
 .danger-zone h2 { color: var(--danger); }
 .inline-badge { margin-left: 8px; vertical-align: middle; }
+
+/* --- seat map ---------------------------------------------------------------- */
+.seat-map { margin: 4px 0 14px; overflow-x: auto; }
+.stage { text-align: center; font-size: 0.72rem; letter-spacing: 0.3em; color: var(--muted); background: var(--placeholder); border-radius: 6px 6px 40px 40px; padding: 4px; margin-bottom: 12px; }
+.seat-rows { display: flex; flex-direction: column; gap: 5px; align-items: center; }
+.seat-row { display: flex; gap: 4px; align-items: center; }
+.row-label { width: 18px; font-size: 0.72rem; color: var(--muted); text-align: right; margin-right: 4px; }
+.seat { width: 24px; height: 24px; border-radius: 6px 6px 3px 3px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font: inherit; font-size: 0.62rem; padding: 0; cursor: pointer; display: inline-grid; place-items: center; }
+.seat:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+.seat.selected, .seat.selected:hover:not(:disabled) { background: var(--primary); border-color: var(--primary); color: #fff; }
+.seat.taken { background: var(--placeholder); color: transparent; border-color: transparent; cursor: not-allowed; }
+.seat:disabled:not(.taken) { opacity: 0.45; cursor: not-allowed; }
+.seat-legend { display: flex; gap: 14px; justify-content: center; margin-top: 10px; font-size: 0.75rem; color: var(--muted); flex-wrap: wrap; }
+.seat-legend span { display: flex; align-items: center; gap: 5px; }
+.seat-legend i.seat { width: 14px; height: 14px; cursor: default; }

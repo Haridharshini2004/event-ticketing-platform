@@ -112,18 +112,27 @@ class Seat(AbstractBaseModel):
     __tablename__ = "seats"
 
     __table_args__ = (
-        UniqueConstraint("event_id", "section", "seat_number",
-                         name="unq_event_seat"),
+        # Position is (section, row, number); the original constraint left
+        # the row out, so A1 and B1 collided.
+        UniqueConstraint("ticket_type_id", "row_number", "seat_number",
+                         name="unq_seat_position"),
+        Index("ix_seats_ticket_type_id", "ticket_type_id"),
     )
 
+    # A seat is taken exactly when a ticket row points at it: holds and sales
+    # create tickets, and expiry/cancellation delete them. UNIQUE(seat_id) on
+    # tickets makes double-booking a seat impossible at the database level.
     section: Mapped[str] = mapped_column(String(50), nullable=False)
+    ticket_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(), ForeignKey("ticket_types.id", ondelete="CASCADE"), nullable=True)
 
     row_number: Mapped[int] = mapped_column(Integer(), nullable=True)
 
     seat_number: Mapped[int] = mapped_column(Integer(), nullable=False)
 
-    status_id: Mapped[str] = mapped_column(
-        Uuid(), ForeignKey("data_lookups.id"))
+    # Legacy column, unused (availability comes from tickets, see above).
+    status_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(), ForeignKey("data_lookups.id"), nullable=True)
 
     event_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(), ForeignKey("events.id"))
@@ -135,10 +144,17 @@ class Seat(AbstractBaseModel):
 
     ticket: Mapped["Ticket"] = relationship(back_populates="seat")
 
+    @property
+    def label(self) -> str:
+        """A1, A2 ... B1: row letter(s) then seat number."""
+        n, letters = self.row_number or 1, ""
+        while n:
+            n, r = divmod(n - 1, 26)
+            letters = chr(65 + r) + letters
+        return f"{letters}{self.seat_number}"
+
     def __repr__(self) -> str:
-        row = f"Row {self.row_number}" if self.row_number is not None else "No Row"
-        state = "Available" if self.is_available else "Taken"
-        return f"Seat {self.section}-{row}-{self.seat_number} ({state})"
+        return f"Seat {self.section} {self.label}"
 
 
 class Ticket(AbstractBaseModel):

@@ -12,6 +12,8 @@ from src.event.schemas.ticket import TicketTypeSchema
 class ReservationSchema(BaseModel):
     ticket_quantity: int = Field(gt=0, le=10)
     ticket_type_id: uuid.UUID
+    # Required for seated ticket types, one per ticket; omitted otherwise.
+    seat_ids: list[uuid.UUID] | None = Field(default=None, max_length=10)
 
     model_config: ConfigDict = {
         "from_attributes": True
@@ -65,6 +67,11 @@ class TransactionResponseSchema(BaseModel, BaseResponseSchema):
     }
 
 
+def _seat_labels(r) -> list[str]:
+    seats = [t.seat for t in r.tickets if t.seat]
+    return [s.label for s in sorted(seats, key=lambda s: (s.row_number or 0, s.seat_number))]
+
+
 def _cancel_info(r) -> dict:
     """Server-side answer to "can I cancel this?", so the UI never guesses."""
     from datetime import timedelta
@@ -97,6 +104,7 @@ class MyReservationSchema(BaseModel):
     expires_at: datetime
     checked_in_at: datetime | None
     created_at: datetime
+    seats: list[str] = Field(default_factory=list, description="Seat labels, e.g. A1")
     event_canceled: bool = False
     can_cancel: bool = False
     refundable_until: datetime | None = None
@@ -113,6 +121,7 @@ class MyReservationSchema(BaseModel):
             expires_at=r.expires_at, checked_in_at=r.checked_in_at,
             created_at=r.created_at,
             event_canceled=r.event.canceled_at is not None,
+            seats=_seat_labels(r),
             **_cancel_info(r),
         )
 

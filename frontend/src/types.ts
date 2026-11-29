@@ -37,6 +37,9 @@ export interface TicketType {
   event_id: string;
 }
 
+export interface Seat { id: string; label: string; row: number; number: number; available: boolean }
+export interface SeatSection { ticket_type_id: string; section: string; seats: Seat[] }
+
 export interface Reservation { id: string; ticket_quantity: number }
 
 export interface MyReservation {
@@ -54,6 +57,7 @@ export interface MyReservation {
   expires_at: string;
   checked_in_at: string | null;
   created_at: string;
+  seats: string[];
   event_canceled: boolean;
   can_cancel: boolean;
   refundable_until: string | null;

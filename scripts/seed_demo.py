@@ -31,6 +31,7 @@ from src.event.schemas.reservation import PurchaseRequestSchema, ReservationSche
 from src.event.schemas.ticket import TicketTypeSchema
 from src.event.services.image import EventImageService
 from src.event.services.reservation import ReservationService
+from src.event.services.seating import SeatingService
 from src.event.services.ticket_type import TicketTypeService
 
 IMAGES = Path(__file__).parent / "demo_images"  # credits in CREDITS.md
@@ -61,6 +62,7 @@ EVENTS = [
         "days": 9, "hours": 2,
         "types": [("Standard", "Rows F-Z", "599", 200), ("Premium", "Rows A-E", "999", 60)],
         "sales": [("priya", 1, 2), ("meera", 0, 3)],
+        "seated": {1: (5, 12)},  # Premium: rows A-E, 12 seats each
     },
     {
         "name": "Carnatic Music Festival",
@@ -147,12 +149,21 @@ def main() -> None:
                     name=name, description=desc, price=Decimal(price), total_tickets=qty))
                 for name, desc, price, qty in spec["types"]
             ]
+            for type_index, (rows, per_row) in spec.get("seated", {}).items():
+                SeatingService.create_layout(db, event.id, types[type_index].id, rows, per_row)
             for buyer_name, type_index, quantity in spec["sales"]:
                 buyer = SimpleNamespace(id=buyers[buyer_name].id)
                 ticket_type = types[type_index]
+                seat_ids = None
+                if type_index in spec.get("seated", {}):
+                    free = [seat["id"] for section in SeatingService.seat_map(db, event.id)
+                            if section["ticket_type_id"] == ticket_type.id
+                            for seat in section["seats"] if seat["available"]]
+                    seat_ids = free[4:4 + quantity]  # middle of row A
                 reservation = ReservationService.create_reservations(
                     db, event.id, buyer,
-                    ReservationSchema(ticket_quantity=quantity, ticket_type_id=ticket_type.id))
+                    ReservationSchema(ticket_quantity=quantity, ticket_type_id=ticket_type.id,
+                                      seat_ids=seat_ids))
                 ReservationService.purchase_tickets(
                     db, buyer, reservation.id, PurchaseRequestSchema(
                         payment_method="card", amount=ticket_type.price * quantity))

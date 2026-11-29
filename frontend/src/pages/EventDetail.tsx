@@ -6,6 +6,7 @@ import { Alert, EventImage, Spinner } from "../components/ui";
 import { eventDate, money } from "../format";
 import { eventPhoto } from "../eventPhotos";
 import { useLoad } from "../hooks";
+import SeatMap from "../components/SeatMap";
 import type { QueueStatus } from "../types";
 
 export default function EventDetail() {
@@ -38,6 +39,13 @@ export default function EventDetail() {
   }, [highDemand, user, id]);
 
   const chosen = types.data?.find((t) => t.id === selected);
+  const seatMap = useLoad(() => api.seatMap(id), [id]);
+  const section = seatMap.data?.find((s) => s.ticket_type_id === selected);
+  const [pickedSeats, setPickedSeats] = useState<string[]>([]);
+  useEffect(() => { setPickedSeats([]); }, [selected]);
+  const toggleSeat = (seatId: string) =>
+    setPickedSeats((now) => (now.includes(seatId) ? now.filter((s) => s !== seatId) : [...now, seatId]));
+  const count = section ? pickedSeats.length : quantity;
 
   async function reserve() {
     if (!user) { navigate("/login", { state: { from: `/events/${id}` } }); return; }
@@ -45,11 +53,11 @@ export default function EventDetail() {
     setBusy(true);
     setError(null);
     try {
-      const reservation = await api.reserve(id, chosen.id, quantity, attemptKey.current);
+      const reservation = await api.reserve(id, chosen.id, count, attemptKey.current, section ? pickedSeats : undefined);
       navigate(`/checkout/${reservation.id}`);
     } catch (e) {
       setError((e as Error).message);
-      if (e instanceof ApiError && e.status === 409) types.reload(); // stock changed
+      if (e instanceof ApiError && e.status === 409) { types.reload(); seatMap.reload(); setPickedSeats([]); } // stock changed
     } finally {
       setBusy(false);
     }
@@ -110,7 +118,16 @@ export default function EventDetail() {
               );
             })}
           </div>
-          {chosen && (
+          {chosen && section && (
+            <>
+              <SeatMap section={section} selected={pickedSeats} onToggle={toggleSeat} max={10} />
+              <div className="qty-row">
+                <span>{pickedSeats.length ? `${pickedSeats.length} seat(s): ${section.seats.filter((s) => pickedSeats.includes(s.id)).map((s) => s.label).join(", ")}` : "Pick your seats"}</span>
+                <strong className="right">{money(Number(chosen.price) * pickedSeats.length)}</strong>
+              </div>
+            </>
+          )}
+          {chosen && !section && (
             <div className="qty-row">
               <label htmlFor="qty">Quantity</label>
               <select id="qty" value={quantity} onChange={(ev) => setQuantity(Number(ev.target.value))}>
@@ -132,7 +149,7 @@ export default function EventDetail() {
               )}
             </div>
           ) : (
-            <button className="btn btn-primary btn-block" disabled={user ? !chosen || busy : false} onClick={reserve}>
+            <button className="btn btn-primary btn-block" disabled={user ? !chosen || busy || count === 0 : false} onClick={reserve}>
               {busy ? "Holding seats…" : user ? "Reserve tickets" : "Log in to book"}
             </button>
           )}
