@@ -12,6 +12,11 @@ from types import SimpleNamespace
 os.environ["DB_NAME"] = "event_ticketing_test"
 # Short lock timeout so the overload tests run fast.
 os.environ["DB_LOCK_TIMEOUT_MS"] = "1500"
+# Independent of how the container was started: tracing off (test_tracing
+# turns it on in a subprocess), and no background live-update timers firing
+# into the next test's freshly dropped tables (test_live enables them).
+os.environ["OTEL_EXPORTER_OTLP_ENDPOINT"] = ""
+os.environ["LIVE_UPDATES_ENABLED"] = "false"
 os.environ["REDIS_URL"] = os.environ.get("TEST_REDIS_URL", "redis://redis:6379/15")
 
 import pytest

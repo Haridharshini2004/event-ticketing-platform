@@ -1,9 +1,17 @@
 """Live availability over WebSockets, fanned out through Redis pub/sub."""
 import json
 
+import pytest
+
+from src.core.config import settings
 from src.core.db import SessionLocal
 from src.event.services.cancellation import CancellationService
 from tests.test_correctness import reserve
+
+
+@pytest.fixture(autouse=True)
+def live_updates_on(monkeypatch):
+    monkeypatch.setattr(settings, "LIVE_UPDATES_ENABLED", True)
 
 
 def next_stock_message(ws):
