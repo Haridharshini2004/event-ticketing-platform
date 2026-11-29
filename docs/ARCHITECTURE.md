@@ -334,6 +334,18 @@ than the Have I Been Pwned API; no WAF.
 | **Search** | "jaz concrt" should find "Jazz Concert", without scanning every row | `pg_trgm` word similarity (threshold measured: typos 0.4-0.6, unrelated text 0) through the `<%` operator, which can use a trigram GIN index (confirmed with `EXPLAIN`). |
 | **Account deletion** | The law requires keeping payment records | Anonymize instead of deleting: personal data, credentials, sessions and audit IPs are removed, and the financial history stays on an anonymous id. Deletion is refused while the user holds upcoming tickets or runs live events. |
 
+## 8c. Resilience and scale engineering
+
+| Concern | Mechanism | Evidence |
+|---|---|---|
+| **Overload** | Every Postgres connection has `lock_timeout` (5 s), `statement_timeout` (10 s) and `idle_in_transaction_session_timeout` (30 s); pool waits capped at 5 s. These, and an unreachable database, become `503 Retry-After`, not hangs or 500s. A pure-ASGI middleware caps in-flight requests per worker and sheds the excess at once. | A booking blocked on a held row lock gets 503 within the timeout, and its idempotent retry then succeeds [test_overload.py] |
+| **Failing partners** | Circuit breakers (closed → open → half-open with one probe), state in Redis, so all workers and servers trip together. Razorpay counts only outages (timeouts, 5xx), not 4xx. Webhooks get one circuit per receiving host; deliveries to an open circuit are deferred without spending an attempt. | [test_circuit_breaker.py] |
+| **Bandwidth and crowds** | Weak ETags (hash of the body) on public reads, so `If-None-Match` gets a bodiless 304. Short `max-age` plus `stale-while-revalidate` lets a CDN absorb flash-sale refreshes; the web app revalidates every time, so it's never stale. | [test_http_cache.py] |
+| **Debuggability** | OpenTelemetry traces: HTTP, every SQL statement, Redis, outbound HTTP and Celery, in one trace across API and worker (context in task headers), plus `trace_id` on log lines. Jaeger in `compose.monitoring.yaml`. | Subprocess test asserts one connected trace; a real trace spans `ticketing-api` and `ticketing-worker` ([screenshot](screenshots/trace.png)) |
+| **Horizontal scale** | The API is stateless; everything global lives in Postgres or Redis. | `loadtests/scale_check.py` in CI, with 3 replicas behind a load balancer: lockout, idempotency, WebSocket fan-out and no-oversell all hold across replicas |
+| **Hot rows in the ledger** | Running balances (`UPDATE ... SET balance = balance + x RETURNING`) instead of summing history; the platform clearing account split into 8 shards by transaction id. | Found via a trace: every purchase summed all past purchases under a global lock (25.7 ms at 200k entries, growing). Now 1.4 ms flat; payment p50 under load 880 → 220 ms |
+| **Data growth** | Nightly retention deletes expired sessions and tokens, old webhook logs and old audit events, in 1000-row batches (short transactions, no long locks); financial records are never touched. | [test_retention.py] |
+
 ## 9. Database performance
 
 Postgres doesn't index foreign keys. Twelve indexes, matched to the queries the
@@ -470,6 +482,24 @@ second become at most 5 updates a second.
 **How does 2FA stop a code being reused?** The server stores the last time step
 that worked; a code from that step or earlier is rejected, even within its
 30 seconds.
+
+**How did you find the ledger bottleneck?** A trace of one cancellation showed
+about 40 SQL statements. Reading them revealed that every posting re-summed an
+account's entire history, and the platform clearing account, which every
+purchase touches under a lock, grew with every sale. The fix was running
+balances (O(1)) and sharding that hot account eight ways. It's measured, and
+the load test now checks every running balance against its entries.
+
+**How do you stop a slow payment provider from taking you down?** A circuit
+breaker shared through Redis. After 5 failures in a minute, every server stops
+calling the provider for 30 seconds and users get "try again in a minute",
+instead of every request waiting out a 10-second timeout and exhausting the
+worker threads. Then one trial request decides whether to close the circuit.
+
+**What happens when the database is saturated?** Bounded waits everywhere
+(pool, row locks, statements) turn overload into fast `503 Retry-After`
+responses that clients can retry, instead of a pile-up where every request
+times out. The in-flight cap sheds load before any work is done.
 
 **What was your most interesting bug?** A flaky browser test turned out to be
 a real bug. If a user navigated away while a session refresh was in flight,

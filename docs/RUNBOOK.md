@@ -24,6 +24,8 @@ When the error budget is spent, pause feature releases and fix reliability first
 | Firing alerts | Prometheus → Alerts (`ssh -L 9090:localhost:9090 <host>`) |
 | Errors with stack traces | Sentry (search by tag `request_id`) |
 | Logs for one request | `docker compose logs api celery_worker \| grep <request_id>`; the id is in the `X-Request-ID` response header |
+| One request end to end | Jaeger (`ssh -L 16686:localhost:16686 <host>`): search by service, or paste a `trace_id` from a log line |
+| Which server answered | `X-Served-By` response header (stripped by the public Caddy; visible on internal calls) |
 | Who did what | `GET /api/v1/admin/audit?action=<prefix>.` (admin), or the `audit_events` table |
 | Readiness | `docker compose exec api python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/health/ready').read())"` |
 
