@@ -36,9 +36,6 @@ export default function Layout() {
         </div>
       </header>
       <main className="container main"><Outlet /></main>
-      <footer className="footer container">
-        FastAPI · PostgreSQL · Redis · Celery · React — <a href="/docs" target="_blank" rel="noreferrer">API docs</a>
-      </footer>
     </>
   );
 }
