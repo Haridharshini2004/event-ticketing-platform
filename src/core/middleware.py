@@ -1,4 +1,6 @@
 import logging
+import os
+import socket
 import time
 import uuid
 from contextvars import ContextVar
@@ -11,6 +13,7 @@ from starlette.responses import JSONResponse, Response
 from src.core.metrics import HTTP_LATENCY, HTTP_REQUESTS, OVERLOAD
 
 REQUEST_ID_HEADER = "X-Request-ID"
+INSTANCE_ID = f"{socket.gethostname()}:{os.getpid()}"
 access_logger = logging.getLogger("access")
 
 # Carries the correlation id across the request's call stack (and, via Celery
@@ -93,4 +96,7 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
             request_id_ctx_var.reset(token)
 
         response.headers[REQUEST_ID_HEADER] = request_id
+        # Which instance answered: invaluable when debugging behind a load
+        # balancer. (The production Caddy strips it from public responses.)
+        response.headers["X-Served-By"] = INSTANCE_ID
         return response

@@ -1,0 +1,16 @@
+# Several API servers behind a load balancer, to prove the API is stateless:
+#   REDIS_HOST_PORT=6390 docker compose -f compose.yaml -f compose.scale.yaml up -d --scale api=3
+#   python loadtests/scale_check.py            # against http://localhost:8080
+services:
+  api:
+    ports: !reset []  # replicas can't share a host port; traffic goes through lb
+    command: uvicorn src.main:app --host 0.0.0.0 --port 8000 --workers 2 --no-access-log
+
+  lb:
+    image: caddy:2.8.4-alpine
+    volumes:
+      - ./docker/scale/Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - api

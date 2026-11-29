@@ -1,0 +1,12 @@
+# Load balancer for the scaling demo: round-robins across every "api"
+# replica Docker DNS returns, re-resolving so scaled-up replicas join.
+:8080 {
+	reverse_proxy {
+		dynamic a api 8000 {
+			refresh 2s
+		}
+		lb_policy round_robin
+		health_uri /health/ready
+		health_interval 2s
+	}
+}

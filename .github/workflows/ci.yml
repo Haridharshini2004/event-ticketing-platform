@@ -191,6 +191,26 @@ jobs:
       - run: pip install ruff==0.8.4
       - run: ruff check src tests scripts loadtests alembic
 
+  # Statelessness: 3 API replicas behind a load balancer, checking that
+  # rate limits, idempotency, live updates and stock stay global.
+  scale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start 3 API replicas behind a load balancer
+        run: |
+          cp .env.example .env
+          sed -i "s/^UID=.*/UID=$(id -u)/; s/^GID=.*/GID=$(id -g)/" .env
+          docker compose -f compose.yaml -f compose.scale.yaml up -d --build --scale api=3 \
+            db redis api lb celery_worker
+          docker compose -f compose.yaml -f compose.scale.yaml exec -T --index 1 api alembic upgrade head
+          docker compose -f compose.yaml -f compose.scale.yaml exec -T --index 1 api python -m scripts.seed_demo
+          timeout 60 sh -c 'until curl -sf localhost:8080/health/ready >/dev/null; do sleep 2; done'
+      - name: Scale check
+        run: |
+          docker compose -f compose.yaml -f compose.scale.yaml run --rm --no-deps \
+            -e LB=http://lb:8080 api python -m loadtests.scale_check
+
   # The deploy pipeline is code too: lint it, and test the rollback logic.
   delivery:
     runs-on: ubuntu-latest
