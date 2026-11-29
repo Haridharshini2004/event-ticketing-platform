@@ -18,8 +18,10 @@ class WaitlistEntry(AbstractBaseModel):
         Index("ix_waitlist_queue", "ticket_type_id", "notified_at", "created_at"),
     )
 
-    event_id: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("events.id", ondelete="CASCADE"), nullable=False)
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(), ForeignKey("events.id", ondelete="CASCADE"), nullable=False)
     ticket_type_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(), ForeignKey("ticket_types.id", ondelete="CASCADE"), nullable=False)
-    user_id: Mapped[uuid.UUID] = mapped_column(Uuid(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     notified_at: Mapped[datetime | None] = mapped_column(DateTime())
