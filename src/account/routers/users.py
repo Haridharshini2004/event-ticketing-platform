@@ -1,10 +1,12 @@
 import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, status
+from fastapi.responses import JSONResponse
 
 from src.account.dependencies import CurrentUser, SuperUser
 from src.account.schemas import (
     ChangePasswordSchema,
+    DeleteAccountSchema,
     UpdateUserSchema,
     UserResponseSchema,
     UserSchema,
@@ -16,6 +18,8 @@ from src.core.exceptions import NotFoundException
 from src.core.pagination import Paging
 
 router = APIRouter(prefix="/users", tags=["Account"])
+
+EXPORTS = rate_limit.Limit("export", limit=5, window_seconds=60 * 60)
 
 
 @router.post(
@@ -73,6 +77,24 @@ def change_password(
     """Changes the password and logs out every session, this one included."""
     UserService.change_password(
         db, current_user.id, payload.current_password, payload.new_password)
+
+
+@router.get("/profile/export")
+def export_my_data(db: DbSession, current_user: CurrentUser) -> JSONResponse:
+    """Everything stored about you, as a JSON download."""
+    rate_limit.hit(EXPORTS, str(current_user.id))
+    from src.account.privacy import PrivacyService
+    return JSONResponse(PrivacyService.export(db, current_user.id), headers={
+        "Content-Disposition": 'attachment; filename="ticketflow-my-data.json"'})
+
+
+@router.post("/profile/delete", status_code=status.HTTP_204_NO_CONTENT,
+             dependencies=[Depends(rate_limit.per_ip(rate_limit.LOGIN))])
+def delete_my_account(db: DbSession, current_user: CurrentUser, payload: DeleteAccountSchema) -> None:
+    """Permanently deletes your personal data and signs you out everywhere.
+    Payment records are kept, anonymized, as the law requires."""
+    from src.account.privacy import PrivacyService
+    PrivacyService.delete_account(db, current_user.id, payload.password)
 
 
 @router.get("/{user_id}", response_model=UserResponseSchema)

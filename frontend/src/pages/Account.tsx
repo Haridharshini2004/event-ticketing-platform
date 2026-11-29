@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import { Alert, Spinner } from "../components/ui";
+import { Alert, ConfirmDialog, Spinner } from "../components/ui";
 import { PasswordField, StrengthMeter, passwordProblem } from "../components/authui";
 import { utc } from "../format";
 import { useLoad } from "../hooks";
@@ -38,6 +38,53 @@ function ago(iso: string): string {
   if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.round(minutes / 60);
   return hours < 24 ? `${hours} h ago` : `${Math.round(hours / 24)} days ago`;
+}
+
+function YourData({ onDeleted }: { onDeleted: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const close = useCallback(() => setConfirming(false), []);
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function download() {
+    setError(null);
+    try {
+      const url = URL.createObjectURL(await api.exportMyData());
+      const a = Object.assign(document.createElement("a"), { href: url, download: "ticketflow-my-data.json" });
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) { setError((e as Error).message); }
+  }
+
+  async function remove() {
+    setBusy(true); setError(null);
+    try { await api.deleteAccount(password); onDeleted(); }
+    catch (e) { setError((e as Error).message); setBusy(false); }
+  }
+
+  return (
+    <section className="card danger-zone">
+      <h2>Your data</h2>
+      <p className="muted small">Download everything we store about you, or delete your account. Payment records are kept anonymized, as the law requires.</p>
+      <div className="payout">
+        <button className="btn btn-ghost" onClick={download}>Download my data</button>
+        <button className="btn btn-ghost danger" onClick={() => { setConfirming(true); setError(null); }}>Delete account</button>
+      </div>
+      {!confirming && <Alert>{error}</Alert>}
+      {confirming && (
+        <ConfirmDialog title="Delete your account?" confirmLabel="Delete my account" danger busy={busy}
+          onCancel={close} onConfirm={remove}>
+          <p className="muted">Your email, name, password and sign-in data are erased and you're signed out everywhere. This can't be undone.</p>
+          <div className="field">
+            <label htmlFor="del-pw">Your password</label>
+            <input id="del-pw" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          </div>
+          <Alert>{error}</Alert>
+        </ConfirmDialog>
+      )}
+    </section>
+  );
 }
 
 function TwoFactor({ enabled, onChange }: { enabled: boolean; onChange: () => Promise<void> }) {
@@ -180,6 +227,8 @@ export default function Account() {
       </div>
 
       <TwoFactor enabled={user.mfa_enabled} onChange={refreshUser} />
+
+      <YourData onDeleted={() => signOutAndGo("Your account was deleted. Thanks for using TicketFlow.")} />
 
       <section className="card">
         <h2>Recent security activity</h2>

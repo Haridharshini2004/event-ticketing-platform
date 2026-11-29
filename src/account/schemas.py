@@ -62,3 +62,7 @@ class UserResponseSchema(BaseUserSchema, BaseResponseSchema):
 class ChangePasswordSchema(BaseModel):
     current_password: str = Field(max_length=200)
     new_password: str = Field(max_length=200)
+
+
+class DeleteAccountSchema(BaseModel):
+    password: str = Field(max_length=200)
