@@ -59,3 +59,18 @@ groups:
         annotations:
           summary: "A reused refresh token was detected and its session revoked"
           runbook: "RUNBOOK.md#stolen-session-token"
+
+      - alert: CircuitOpen
+        expr: sum by (circuit) (increase(circuit_breaker_events_total{event="opened"}[10m])) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "Circuit {{ $labels.circuit }} opened: that partner is failing"
+          runbook: "RUNBOOK.md#circuit-open"
+
+      - alert: Overloaded
+        expr: sum(rate(overload_rejections_total[5m])) > 1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Shedding {{ $value | humanize }} requests/s as overloaded"
+          runbook: "RUNBOOK.md#overloaded"

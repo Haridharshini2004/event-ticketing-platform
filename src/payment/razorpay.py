@@ -6,10 +6,13 @@ from decimal import Decimal
 
 import httpx
 
+from src.core.circuit_breaker import CircuitBreaker, CircuitOpenError
 from src.core.config import settings
-from src.core.exceptions import InternalInvariantError
+from src.core.exceptions import InternalInvariantError, ServiceUnavailableException
 
 TIMEOUT = httpx.Timeout(10.0)
+# 5 failures within a minute: stop calling Razorpay for 30 s.
+RAZORPAY_CIRCUIT = CircuitBreaker("razorpay", threshold=5, window=60, cooldown=30)
 
 
 def to_subunits(amount: Decimal) -> int:
@@ -38,7 +41,7 @@ def webhook_signature_is_valid(raw_body: bytes, signature: str) -> bool:
 class RazorpayClient:
     @staticmethod
     def _request(method: str, path: str, json: dict | None = None) -> dict:
-        try:
+        def send() -> httpx.Response:
             response = httpx.request(
                 method,
                 f"{settings.RAZORPAY_API_URL}{path}",
@@ -47,7 +50,16 @@ class RazorpayClient:
                       settings.RAZORPAY_KEY_SECRET.get_secret_value()),
                 timeout=TIMEOUT,
             )
+            if response.status_code >= 500:  # their outage; a 4xx is our bad request
+                response.raise_for_status()
+            return response
+
+        try:
+            response = RAZORPAY_CIRCUIT.call(send)
             response.raise_for_status()
+        except CircuitOpenError:
+            raise ServiceUnavailableException(
+                "Payments are temporarily unavailable. Please try again in a minute.") from None
         except httpx.HTTPError as e:
             # Response bodies can echo request data; keep only the status.
             status = getattr(getattr(e, "response", None), "status_code", None)

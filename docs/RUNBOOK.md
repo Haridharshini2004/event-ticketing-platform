@@ -98,6 +98,29 @@ A retired refresh token was presented after the reuse interval, and its session 
 4. Several users at once → look for an XSS or a leaked log; rotate `SECRET_KEY`
    (see below) to invalidate every access token.
 
+### Circuit open
+A partner (Razorpay, or one organizer's webhook host) failed 5 times quickly,
+so calls to it are failing fast for 30-60 s; one trial call then decides
+whether to close the circuit.
+
+1. Which circuit? The alert label: `razorpay` or `webhook:<host>`.
+2. Razorpay: check their status page. Checkout returns "temporarily
+   unavailable"; captured payments still arrive by webhook and are
+   retried by Razorpay. Nothing to clean up afterwards.
+3. Webhook host: their endpoint is down. Deliveries wait without using up
+   attempts. Tell the organizer if it persists.
+
+### Overloaded
+Requests are being refused fast (503) because of lock timeouts, an
+exhausted connection pool, or too many in-flight requests.
+
+1. `overload_rejections_total` by `reason`:
+   `db_lock_timeout` → a hot ticket type (see *Slow bookings*);
+   `db_pool` → raise `DB_POOL_SIZE` only if Postgres `max_connections` allows,
+   otherwise add PgBouncer; `in_flight` → add API instances.
+2. Shedding is the system protecting itself: users get "please retry", not
+   a hang. Scale out rather than raise the limits.
+
 ## Routine operations
 
 ### Deploy

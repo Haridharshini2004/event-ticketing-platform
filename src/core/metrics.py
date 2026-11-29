@@ -36,6 +36,8 @@ RATE_LIMITED = Counter(
 OVERLOAD = Counter(
     "overload_rejections_total", "Requests refused fast because the server was saturated",
     ["reason"])
+CIRCUIT_EVENTS = Counter(
+    "circuit_breaker_events_total", "Circuit breaker opened/closed/rejected calls", ["circuit", "event"])
 REDIS_DEGRADED = Counter(
     "redis_degraded_total", "Times a component fell back because Redis failed", ["component"])
 
