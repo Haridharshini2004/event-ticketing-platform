@@ -319,6 +319,21 @@ than the Have I Been Pwned API; no WAF.
   any `redis_degraded_total`; 5xx rate > 1%; `rate_limited_total{scope="login_fail"}`
   spikes (credential stuffing).
 
+## 8b. Product features and how they stay correct
+
+| Feature | The hard part | How it's solved |
+|---|---|---|
+| **Reserved seating** | Two buyers click the same seat at the same moment | A seat is taken exactly while a ticket row points at it, and `tickets.seat_id` is `UNIQUE`: the database lets one insert through and the other gets a 409. Expiry and cancellation delete tickets, which frees seats with no extra code. [test_twenty_buyers_race_for_one_seat] |
+| **Live availability** | Updating every open browser across many API workers, without a flash sale turning into a database storm | Commits publish to a Redis pub/sub channel per event, and each worker forwards to its own WebSockets. Publishes are coalesced into 200 ms windows: the first change claims a Redis key and schedules one publish that reads the latest state, so the final state always arrives. |
+| **Promo codes** | "100 uses" must mean 100 under concurrency | One conditional `UPDATE ... SET used_count = used_count + 1 WHERE used_count < max_uses` (Postgres serializes it per row) plus a `CHECK` constraint. Uses come back when holds expire or bookings are cancelled. [test_thirty_buyers_race_for_five_uses] |
+| **Ticket transfer** | The sender keeps a screenshot of the QR | The pass version is part of the HMAC-signed QR payload and is bumped on transfer; check-in rejects old versions. Version 0 keeps the original format, so earlier passes still scan. |
+| **Waitlist** | Two workers notifying at once must not email anyone twice | `SELECT ... FOR UPDATE SKIP LOCKED`, and emails are sent after commit. Seats freed by a cancelled event don't trigger emails. |
+| **Reminders** | Overlapping scheduler runs | Each event is claimed with a conditional `UPDATE ... WHERE reminder_sent_at IS NULL`. |
+| **Email verification** | Accounts made with someone else's email | Single-use hashed links; booking and creating events return 403 until verified. |
+| **Two-factor sign-in** | Replay, brute force, token confusion | TOTP from RFC 6238 (checked against its test vectors). The last used time step is stored, so a code works once; 5 attempts per 5 minutes; challenges are typed JWTs, so an access token can't pose as one, and they carry `token_version`. Secrets are encrypted at rest and recovery codes hashed. |
+| **Search** | "jaz concrt" should find "Jazz Concert", without scanning every row | `pg_trgm` word similarity (threshold measured: typos 0.4-0.6, unrelated text 0) through the `<%` operator, which can use a trigram GIN index (confirmed with `EXPLAIN`). |
+| **Account deletion** | The law requires keeping payment records | Anonymize instead of deleting: personal data, credentials, sessions and audit IPs are removed, and the financial history stays on an anonymous id. Deletion is refused while the user holds upcoming tickets or runs live events. |
+
 ## 9. Database performance
 
 Postgres doesn't index foreign keys. Twelve indexes, matched to the queries the
@@ -441,6 +456,20 @@ written as paired entries so the ledger still balances.
 the commit SHA. The deploy migrates first, starts the new version, and checks
 readiness, rolling back to the previous SHA on failure. Migrations follow
 expand/contract, so the old code still runs on the new schema.
+
+**Two people tap the same seat at the same moment.** Both inserts reach the
+database; the `UNIQUE` constraint on `tickets.seat_id` lets exactly one
+commit. The loser's transaction rolls back, giving back any Redis stock it
+took, and they see "that seat was just taken". No application lock is needed.
+
+**How do live updates work across several servers?** Redis pub/sub: whichever
+worker commits a booking publishes, and every worker forwards it to the
+browsers connected to it. Publishes are coalesced per event, so 500 bookings a
+second become at most 5 updates a second.
+
+**How does 2FA stop a code being reused?** The server stores the last time step
+that worked; a code from that step or earlier is rejected, even within its
+30 seconds.
 
 **What was your most interesting bug?** A flaky browser test turned out to be
 a real bug. If a user navigated away while a session refresh was in flight,

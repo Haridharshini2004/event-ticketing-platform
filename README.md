@@ -44,6 +44,10 @@ An event ticketing platform built to stay correct under flash-sale traffic: no o
 - Authentication done properly: access token in memory plus a rotating refresh token in an httpOnly SameSite cookie with reuse detection, password reset that doesn't reveal which emails exist, a NIST-style password policy with a live strength meter, and a "where you're signed in" page to sign out any device
 - Security hardening: Redis rate limits with per-account login lockout, revocable JWTs (log out everywhere, password change), strict input validation, production config guards, CSP and security headers, and dependency and code scanning in CI (pip-audit, npm audit, Bandit)
 - Resilience: with Redis down, pages and logins keep working, bookings fall back to Postgres row locks, and writes that can't be made safe return `503 Retry-After`, each covered by a test
+- Reserved seating: organizers create seat maps, buyers pick exact seats, and a database uniqueness rule makes it impossible to sell one seat twice (20 simultaneous buyers for one seat: exactly one wins)
+- Live availability over WebSockets: counts and seat maps update in every open browser (77 ms measured), fanned out across API workers through Redis pub/sub and coalesced so a flash sale doesn't overload the database
+- Promo codes with a use limit that holds under concurrency (30 buyers racing for 5 uses: exactly 5 succeed), ticket transfer that invalidates the sender's QR pass, a waitlist for sold-out tickets, and day-before reminder emails
+- Accounts: email verification before booking, two-factor sign-in with authenticator apps (TOTP implemented from the RFC and checked against its test vectors, with replay protection and recovery codes), typo-tolerant search (`pg_trgm` + GIN index), and data export and account deletion (GDPR / DPDP Act)
 - Cancellations and refunds: buyers cancel for a full refund until 24 h before the event; organizers cancel events and every buyer is refunded in the background. Gateway refund, ledger reversal (or claw-back after payout) and seat release happen atomically under the same lock as payment and check-in
 - Production operations: audit log, Sentry (with tested credential scrubbing), Prometheus alerts with promtool unit tests, a Grafana dashboard, SLOs and a [runbook](docs/RUNBOOK.md), and CI/CD that ships SHA-tagged images with automatic rollback
 - Database performance: 12 foreign-key indexes built `CONCURRENTLY` (up to ~870× faster at 500k rows), paginated lists, N+1 queries removed
@@ -265,12 +269,12 @@ loadtests/run.sh redis_atomic
 
 The script recreates the app containers, runs Locust, then checks the database. Two runs of each on one development machine (API, database, and load generator together, so compare the strategies rather than treating these as capacity figures):
 
-| Strategy | Failed requests | Reserve median | Reserve max | Requests/s | Sold / stock |
-|----------|-----------------|----------------|-------------|------------|--------------|
-| `db_lock` | 0 | ~780-1200 ms | ~1.5-2.1 s | 221-273 | 50 / 50 |
-| `redis_atomic` | 0 | ~570-600 ms | ~1.0-1.1 s | 287-316 | 50 / 50 |
+| Strategy | Failed requests | Reserve median | Requests/s | Sold / stock |
+|----------|-----------------|----------------|------------|--------------|
+| `db_lock` | 0 | ~1.0 s | ~205-215 | 50 / 50 |
+| `redis_atomic` | 0 | ~1.1 s | ~220-245 | 50 / 50 |
 
-The upper throughput figures are from the latest run, after the upgrade to FastAPI 0.165 / Starlette 1.10 and with rate limiting and metrics enabled. Those features add no measurable cost.
+Measured on one laptop with everything (API, database, Redis, load generator) on it, so treat these as relative numbers. Run-to-run noise there is about ±25%. Running the pre-feature commit on the same day gave 217 (`db_lock`) and 261 (`redis_atomic`) req/s: `db_lock` is unchanged, `redis_atomic` is within that noise, and turning live updates on or off made no measurable difference.
 
 If port 6379 is taken, set `REDIS_HOST_PORT`.
 
