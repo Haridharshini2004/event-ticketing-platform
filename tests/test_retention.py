@@ -29,7 +29,7 @@ def test_purges_old_rows_in_batches_and_keeps_the_rest(make_sale):
                                 expires_at=old))
         db.add(RefreshToken(user_id=sale.user.id, family_id=sale.user.id, token_hash="live" + "0" * 60,
                             expires_at=recent + timedelta(days=10)))
-        for i in range(12):
+        for _ in range(12):
             audit.record(db, "auth.login", actor_id=sale.user.id)
         db.commit()
         db.execute(update(AuditEvent).where(AuditEvent.id.in_(

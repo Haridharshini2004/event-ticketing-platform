@@ -42,7 +42,8 @@ def rules() -> dict:
         "webhook_deliveries": (WebhookDelivery, and_(
             WebhookDelivery.status.in_(["delivered", "failed"]),
             WebhookDelivery.created_at < now - timedelta(days=settings.WEBHOOK_LOG_RETENTION_DAYS))),
-        "audit_events": (AuditEvent, AuditEvent.created_at < now - timedelta(days=settings.AUDIT_RETENTION_DAYS)),
+        "audit_events": (AuditEvent, AuditEvent.created_at
+                         < now - timedelta(days=settings.AUDIT_RETENTION_DAYS)),
         "waitlist_entries": (WaitlistEntry, WaitlistEntry.event_id.in_(
             select(Event.id).where(or_(Event.end_time < now, Event.canceled_at.isnot(None))))),
     }
