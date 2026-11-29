@@ -6,9 +6,9 @@ from contextvars import ContextVar
 import sentry_sdk
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
 
-from src.core.metrics import HTTP_LATENCY, HTTP_REQUESTS
+from src.core.metrics import HTTP_LATENCY, HTTP_REQUESTS, OVERLOAD
 
 REQUEST_ID_HEADER = "X-Request-ID"
 access_logger = logging.getLogger("access")
@@ -34,6 +34,35 @@ def route_template(request: Request) -> str:
     for name, value in request.scope.get("path_params", {}).items():
         path = path.replace(f"/{value}", f"/{{{name}}}", 1)
     return path
+
+
+class LoadSheddingMiddleware:
+    """Caps concurrent requests per worker. When a worker is saturated, a
+    fast 503 lets the client (or load balancer) retry elsewhere, instead of
+    queueing work that will time out anyway and dragging everything down.
+    Pure ASGI (not BaseHTTPMiddleware) so the check costs almost nothing.
+    Health checks and metrics are never shed."""
+
+    EXEMPT = ("/health/", "/metrics")
+
+    def __init__(self, app):
+        self.app = app
+        self.in_flight = 0
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["path"].startswith(self.EXEMPT):
+            return await self.app(scope, receive, send)
+        from src.core.config import settings
+        if self.in_flight >= settings.MAX_IN_FLIGHT_REQUESTS:
+            OVERLOAD.labels(reason="in_flight").inc()
+            response = JSONResponse({"detail": "We're very busy right now. Please retry in a moment."},
+                                    status_code=503, headers={"Retry-After": "1"})
+            return await response(scope, receive, send)
+        self.in_flight += 1  # single event loop per worker: no lock needed
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            self.in_flight -= 1
 
 
 class CorrelationIdMiddleware(BaseHTTPMiddleware):

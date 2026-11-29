@@ -10,7 +10,7 @@ from src.core.celery_app import celery_app  # noqa: F401
 from src.core.config import settings
 from src.core.exceptions import register_global_exceptions
 from src.core.health import router as health_router
-from src.core.middleware import CorrelationIdMiddleware
+from src.core.middleware import CorrelationIdMiddleware, LoadSheddingMiddleware
 from src.core.observability import init_error_tracking
 from src.core.routes import router as core_router
 from src.event.live import router as live_router
@@ -25,6 +25,8 @@ init_error_tracking()
 app = FastAPI()
 
 app.add_middleware(CorrelationIdMiddleware)
+# Added last = outermost: shed before doing any other work.
+app.add_middleware(LoadSheddingMiddleware)
 
 app.include_router(health_router)
 app.include_router(core_router, prefix="/api/v1/core", tags=["Core"])

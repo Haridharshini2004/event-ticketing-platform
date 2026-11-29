@@ -33,6 +33,9 @@ CHECKINS = Counter(
     "checkins_total", "Door check-ins", ["outcome"])
 RATE_LIMITED = Counter(
     "rate_limited_total", "Requests rejected by a rate limit", ["scope"])
+OVERLOAD = Counter(
+    "overload_rejections_total", "Requests refused fast because the server was saturated",
+    ["reason"])
 REDIS_DEGRADED = Counter(
     "redis_degraded_total", "Times a component fell back because Redis failed", ["component"])
 

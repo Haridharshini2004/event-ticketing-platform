@@ -10,6 +10,8 @@ from types import SimpleNamespace
 
 # Must be set before anything under src/ reads settings.
 os.environ["DB_NAME"] = "event_ticketing_test"
+# Short lock timeout so the overload tests run fast.
+os.environ["DB_LOCK_TIMEOUT_MS"] = "1500"
 os.environ["REDIS_URL"] = os.environ.get("TEST_REDIS_URL", "redis://redis:6379/15")
 
 import pytest

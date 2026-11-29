@@ -59,6 +59,13 @@ class Settings(BaseSettings):
     # max_connections.
     DB_POOL_SIZE: int = 10
     DB_MAX_OVERFLOW: int = 10
+    # Fail fast instead of queueing forever (all return 503 Retry-After):
+    DB_POOL_TIMEOUT_SECONDS: int = 5         # waiting for a free connection
+    DB_LOCK_TIMEOUT_MS: int = 5000           # waiting for a row lock (hot ticket type)
+    DB_STATEMENT_TIMEOUT_MS: int = 10000     # any single query
+    DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: int = 30000  # a stuck request can't hold locks forever
+    # Per API worker; beyond this, new requests are shed with 503 at once.
+    MAX_IN_FLIGHT_REQUESTS: int = 200
 
     EMAILS_ENABLED: bool = True
 

@@ -23,7 +23,16 @@ engine: Engine = create_engine(
     url,
     pool_size=settings.DB_POOL_SIZE,
     max_overflow=settings.DB_MAX_OVERFLOW,
+    pool_timeout=settings.DB_POOL_TIMEOUT_SECONDS,
     pool_pre_ping=True,
+    # Server-side limits on every connection: under overload a request gives
+    # up in seconds (and gets a 503) instead of queueing until everything
+    # times out. See RUNBOOK "Slow bookings".
+    connect_args={"options": " ".join([
+        f"-c lock_timeout={settings.DB_LOCK_TIMEOUT_MS}",
+        f"-c statement_timeout={settings.DB_STATEMENT_TIMEOUT_MS}",
+        f"-c idle_in_transaction_session_timeout={settings.DB_IDLE_IN_TRANSACTION_TIMEOUT_MS}",
+    ])},
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

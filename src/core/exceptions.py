@@ -4,8 +4,11 @@ import sentry_sdk
 from fastapi import Request, status
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 
 from src.core.logger import logger
+from src.core.metrics import OVERLOAD
 
 
 class AuthenticationErrorException(Exception):
@@ -125,6 +128,28 @@ def register_global_exceptions(app: Callable) -> None:
             content={"detail": exc.message},
             headers={"Retry-After": str(exc.retry_after)},
         )
+
+    @app.exception_handler(OperationalError)
+    @app.exception_handler(SQLAlchemyTimeoutError)
+    def database_overload_handler(request: Request, exc: Exception) -> JSONResponse:
+        """Pool exhausted, or Postgres cancelled a statement for exceeding
+        lock_timeout / statement_timeout: the database is saturated, which is
+        a retryable 503. Anything else is a real error."""
+        if isinstance(exc, SQLAlchemyTimeoutError):
+            reason = "db_pool"
+        else:
+            code = getattr(getattr(exc, "orig", None), "pgcode", None)
+            reason = {"55P03": "db_lock_timeout", "57014": "db_statement_timeout"}.get(code)
+            if reason is None and (code is None or getattr(exc, "connection_invalidated", False)):
+                reason = "db_unavailable"  # can't reach Postgres: also retryable
+            if reason is None:
+                logger.exception("Database error")
+                return JSONResponse(status_code=500, content={"detail": "Internal server error."})
+        OVERLOAD.labels(reason=reason).inc()
+        logger.warning(f"Overloaded ({reason}): {request.method} {request.url.path}")
+        return JSONResponse(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            content={"detail": "We're very busy right now. Please retry in a moment."},
+                            headers={"Retry-After": "2"})
 
     @app.exception_handler(ServiceUnavailableException)
     @app.exception_handler(RedisError)
