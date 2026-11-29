@@ -87,7 +87,10 @@ async function request<T>(path: string, opts: Options = {}, retried = false): Pr
 
   let res: Response;
   try {
-    res = await fetch(BASE + path, { method: opts.method ?? "GET", headers, body });
+    // "no-cache" still uses the HTTP cache, but always revalidates with the
+    // ETag (a cheap 304 when nothing changed), so the app never shows data a
+    // few seconds stale, e.g. right after cancelling an event.
+    res = await fetch(BASE + path, { method: opts.method ?? "GET", headers, body, cache: "no-cache" });
   } catch {
     throw new ApiError(0, "Can't reach the server. Is the API running?");
   }

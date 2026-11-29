@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import Header, Query, Request, UploadFile
+from fastapi import Header, Query, Request, Response, UploadFile
 from fastapi.routing import APIRouter
 
 from src.account.dependencies import CurrentUser
@@ -8,6 +8,7 @@ from src.auth.email_verification import require_verified
 from src.core import rate_limit
 from src.core.db import DbSession
 from src.core.exceptions import NotFoundException
+from src.core.http_cache import conditional_json
 from src.core.idempotency import IdempotencyService
 from src.core.logger import logger
 from src.core.pagination import Paging
@@ -56,30 +57,33 @@ def create_events(
     return EventService.create_events(db, payload, current_user.id)
 
 
-@router.get("/")
+@router.get("/", response_model=list[EventResponseSchema])
 def get_events(
+    request: Request,
     db: DbSession,
     limit: int = Query(24, ge=1, le=100),
     offset: int = Query(0, ge=0, le=10_000),
     q: str | None = Query(None, max_length=100, description="Search name, city, venue"),
-) -> list[EventResponseSchema]:
+) -> Response:
     """Upcoming events, soonest first. Page with limit/offset; a page shorter
     than `limit` is the last one."""
-    return EventService.get_events(db, limit, offset, (q or "").strip() or None)
+    events = EventService.get_events(db, limit, offset, (q or "").strip() or None)
+    return conditional_json(request, events, list[EventResponseSchema], max_age=5)
 
 
 # Declared before /{event_id} so "mine" isn't parsed as an id.
 @router.get("/mine")
 def get_my_events(
     db: DbSession, current_user: CurrentUser
-) -> list[EventResponseSchema]:
+) -> Response:
     """Events the current user organizes."""
     return EventService.get_organizer_events(db, current_user.id)
 
 
-@router.get("/{event_id}")
-def get_event(db: DbSession, event_id: UUID) -> EventResponseSchema:
-    return EventService.get_event(db, event_id)
+@router.get("/{event_id}", response_model=EventResponseSchema)
+def get_event(request: Request, db: DbSession, event_id: UUID) -> Response:
+    return conditional_json(request, EventService.get_event(db, event_id),
+                            EventResponseSchema, max_age=10)
 
 
 @router.patch("/{event_id}")
@@ -101,12 +105,16 @@ def create_ticket_types(
     return TicketTypeService.create_ticket_types(db, event_id, payload)
 
 
-@router.get("/{event_id}/ticket_types")
+@router.get("/{event_id}/ticket_types", response_model=list[TicketTypeResponseSchema])
 def get_ticket_types(
+    request: Request,
     db: DbSession,
     event_id: UUID
-) -> list[TicketTypeResponseSchema]:
-    return TicketTypeService.get_ticket_types(db, event_id)
+) -> Response:
+    # Short max-age: counts change with every booking (live updates and the
+    # booking-time stock check are what's authoritative).
+    return conditional_json(request, TicketTypeService.get_ticket_types(db, event_id),
+                            list[TicketTypeResponseSchema], max_age=2)
 
 
 @router.get("/{event_id}/ticket_types/{ticket_type_id}")
