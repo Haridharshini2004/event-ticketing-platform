@@ -55,6 +55,13 @@ class Reservation(AbstractBaseModel):
         Uuid(), ForeignKey("ticket_types.id"), nullable=False
     )
 
+    # Promo applied at booking; the discount is fixed then, so a later edit
+    # to the code can't change what this buyer pays.
+    promo_code_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(), ForeignKey("promo_codes.id", ondelete="SET NULL"), nullable=True)
+    discount_amount: Mapped[Decimal] = mapped_column(
+        Numeric(10, 2), nullable=False, default=Decimal("0"), server_default="0")
+
     # Set once at the door; a second scan of the same QR is rejected.
     checked_in_at: Mapped[datetime | None] = mapped_column(DateTime())
 

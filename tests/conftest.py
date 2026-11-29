@@ -30,6 +30,7 @@ import src.auth.models  # noqa: E402,F401
 import src.event.models.reservation  # noqa: E402,F401
 import src.ledger.models  # noqa: E402,F401
 import src.payment.models  # noqa: E402,F401
+import src.promo.models  # noqa: E402,F401
 import src.webhook.models  # noqa: E402,F401
 from src.account.models import Role, User  # noqa: E402
 from src.auth.services import AuthService  # noqa: E402

@@ -49,6 +49,7 @@ from src.event.services.seating import SeatingService
 from src.event.services.stock import StockDecrementResult, StockService
 from src.event.services.waiting_queue import WaitingQueueService
 from src.ledger.services import LedgerService
+from src.promo.service import PromoService
 from src.webhook.services import WebhookService
 from src.webhook.tasks import enqueue as enqueue_webhooks
 
@@ -69,6 +70,7 @@ class ReservationService:
         ticket_type_id = serialized_data.get("ticket_type_id")
         ticket_quantity = serialized_data.get("ticket_quantity")
         seat_ids = serialized_data.pop("seat_ids", None)
+        promo_code = serialized_data.pop("promo_code", None)
 
         # VALIDATION of the ticket type belongs to event
         ticket_type: TicketType | None = TicketTypeRepository.get_ticket_type(
@@ -104,6 +106,10 @@ class ReservationService:
 
         try:
             with admission, atomic_transaction(db):
+                if promo_code:
+                    serialized_data["promo_code_id"], serialized_data["discount_amount"] = (
+                        PromoService.claim(db, event_id, promo_code,
+                                           ticket_type.price * ticket_quantity))
                 reservation = ReservationRepository.create(
                     db,
                     serialized_data
@@ -374,7 +380,7 @@ class ReservationService:
         ticket_type: TicketType = reservation.ticket_type
         quantity: int = reservation.ticket_quantity
         unit_price: Decimal = ticket_type.price
-        total_price: Decimal = unit_price * quantity
+        total_price: Decimal = ReservationService.amount_due(reservation)
 
         return CheckoutSummaryResponseSchema(
             reservation_id=reservation_id,
@@ -383,6 +389,7 @@ class ReservationService:
             ticket_type=ticket_type.name,
             quantity=quantity,
             unit_price=unit_price,
+            discount=reservation.discount_amount,
             total_price=total_price,
             status=reservation.status.value.removeprefix("reservation_status_"),
             expires_at=reservation.expires_at,
@@ -409,7 +416,8 @@ class ReservationService:
     @staticmethod
     def amount_due(reservation: Reservation) -> Decimal:
         """The server decides the price; clients only ever confirm it."""
-        return reservation.ticket_type.price * reservation.ticket_quantity
+        return (reservation.ticket_type.price * reservation.ticket_quantity
+                - reservation.discount_amount)
 
     @staticmethod
     def lock_payable_reservation(
@@ -508,6 +516,7 @@ class ReservationService:
         with atomic_transaction(db):
             for reservation in ReservationRepository.lock_expired(db, confirmed.id):
                 TicketRepository.delete_by_reservation_id(db, reservation.id)
+                PromoService.release(db, reservation.promo_code_id)
                 reservation.status = canceled
                 event_ids.add(reservation.event_id)
                 TicketTypeRepository.release_tickets(

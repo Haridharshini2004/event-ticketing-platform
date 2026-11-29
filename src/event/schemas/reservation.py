@@ -14,6 +14,7 @@ class ReservationSchema(BaseModel):
     ticket_type_id: uuid.UUID
     # Required for seated ticket types, one per ticket; omitted otherwise.
     seat_ids: list[uuid.UUID] | None = Field(default=None, max_length=10)
+    promo_code: str | None = Field(default=None, max_length=30)
 
     model_config: ConfigDict = {
         "from_attributes": True
@@ -36,6 +37,7 @@ class CheckoutSummaryResponseSchema(BaseModel):
     ticket_type: str
     quantity: int
     unit_price: Decimal
+    discount: Decimal = Decimal("0")
     total_price: Decimal
     status: str
     expires_at: datetime
@@ -116,7 +118,7 @@ class MyReservationSchema(BaseModel):
             event_start_time=r.event.start_time, venue=r.event.venue,
             location=r.event.location, ticket_type_name=r.ticket_type.name,
             ticket_quantity=r.ticket_quantity, unit_price=r.ticket_type.price,
-            total_price=r.ticket_type.price * r.ticket_quantity,
+            total_price=r.ticket_type.price * r.ticket_quantity - r.discount_amount,
             status=r.status.value.removeprefix("reservation_status_"),
             expires_at=r.expires_at, checked_in_at=r.checked_in_at,
             created_at=r.created_at,

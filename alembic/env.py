@@ -12,6 +12,7 @@ import src.event.models.event  # noqa: F401
 import src.event.models.reservation  # noqa: F401
 import src.ledger.models  # noqa: F401
 import src.payment.models  # noqa: F401
+import src.promo.models  # noqa: F401
 import src.webhook.models  # noqa: F401
 from alembic import context
 from src.core.models import Base

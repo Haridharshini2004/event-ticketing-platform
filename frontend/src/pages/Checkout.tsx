@@ -73,6 +73,7 @@ export default function Checkout() {
       <table className="summary">
         <tbody>
           <tr><td>{s.ticket_type} × {s.quantity}</td><td>{money(s.unit_price)} each</td></tr>
+          {Number(s.discount) > 0 && <tr className="discount"><td>Promo discount</td><td>−{money(s.discount)}</td></tr>}
           <tr className="total"><td>Total</td><td>{money(s.total_price)}</td></tr>
         </tbody>
       </table>

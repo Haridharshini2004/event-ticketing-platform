@@ -61,6 +61,7 @@ from src.ledger.services import (
 )
 from src.payment.models import PaymentOrder
 from src.payment.razorpay import RazorpayClient
+from src.promo.service import PromoService
 from src.webhook.services import WebhookService
 from src.webhook.tasks import enqueue as enqueue_webhooks
 
@@ -176,6 +177,7 @@ class CancellationService:
     @staticmethod
     def _return_seats(db: DbSession, reservation: Reservation) -> tuple[uuid.UUID, int]:
         TicketRepository.delete_by_reservation_id(db, reservation.id)
+        PromoService.release(db, reservation.promo_code_id)
         TicketTypeRepository.release_tickets(db, reservation.ticket_type_id, reservation.ticket_quantity)
         return reservation.ticket_type_id, reservation.ticket_quantity
 

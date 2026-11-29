@@ -332,3 +332,9 @@ section.card { margin-bottom: 20px; }
 .seat-legend { display: flex; gap: 14px; justify-content: center; margin-top: 10px; font-size: 0.75rem; color: var(--muted); flex-wrap: wrap; }
 .seat-legend span { display: flex; align-items: center; gap: 5px; }
 .seat-legend i.seat { width: 14px; height: 14px; cursor: default; }
+
+/* --- promo codes ---------------------------------------------------------------- */
+.promo-row { display: flex; gap: 8px; margin: 6px 0 10px; }
+.promo-row input { flex: 1; text-transform: uppercase; }
+.summary .discount td { color: var(--success); }
+code { font-family: ui-monospace, monospace; background: var(--placeholder); padding: 1px 6px; border-radius: 5px; }

@@ -40,6 +40,9 @@ export default function OrganizerEvent() {
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const seatSections = useLoad(() => api.seatMap(id), [id]);
+  const promos = useLoad(() => api.promos(id), [id]);
+  const [newPromo, setNewPromo] = useState({ code: "", percent: "", uses: "" });
+  const [promoError, setPromoError] = useState<string | null>(null);
   const seated = new Set(seatSections.data?.map((s) => s.ticket_type_id));
   const [layoutFor, setLayoutFor] = useState<TicketType | null>(null);
   const closeLayout = useCallback(() => setLayoutFor(null), []);
@@ -51,6 +54,16 @@ export default function OrganizerEvent() {
   const [cancelReason, setCancelReason] = useState("");
   const [cancelBusy, setCancelBusy] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+
+  async function addPromo(e: FormEvent) {
+    e.preventDefault();
+    setPromoError(null);
+    try {
+      await api.createPromo(id, { code: newPromo.code, percent_off: Number(newPromo.percent), max_uses: Number(newPromo.uses) });
+      setNewPromo({ code: "", percent: "", uses: "" });
+      promos.reload();
+    } catch (err) { setPromoError((err as Error).message); }
+  }
 
   async function createLayout() {
     if (!layoutFor) return;
@@ -227,6 +240,25 @@ export default function OrganizerEvent() {
       {event.data.canceled_at ? (
         <Alert kind="error">You cancelled this event{event.data.cancel_reason ? ` (${event.data.cancel_reason})` : ""}. Every booking is refunded automatically.</Alert>
       ) : null}
+
+      <section className="card">
+        <h2>Promo codes</h2>
+        {promos.data?.length ? (
+          <table className="table">
+            <thead><tr><th>Code</th><th>Discount</th><th>Used</th></tr></thead>
+            <tbody>{promos.data.map((p) => (
+              <tr key={p.id}><td><code>{p.code}</code></td><td>{p.percent_off}% off</td><td>{p.used_count} / {p.max_uses}</td></tr>
+            ))}</tbody>
+          </table>
+        ) : <p className="muted">No promo codes yet.</p>}
+        <form className="form inline-form" onSubmit={addPromo}>
+          <input required placeholder="Code (e.g. EARLY20)" pattern="[A-Za-z0-9_-]{3,30}" value={newPromo.code} onChange={(e) => setNewPromo({ ...newPromo, code: e.target.value })} />
+          <input required type="number" min={1} max={90} placeholder="% off" value={newPromo.percent} onChange={(e) => setNewPromo({ ...newPromo, percent: e.target.value })} />
+          <input required type="number" min={1} placeholder="Max uses" value={newPromo.uses} onChange={(e) => setNewPromo({ ...newPromo, uses: e.target.value })} />
+          <button className="btn btn-primary">Create code</button>
+        </form>
+        <Alert>{promoError}</Alert>
+      </section>
 
       <section className="card">
         <h2>Bookings</h2>

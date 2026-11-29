@@ -7,7 +7,7 @@ import { eventDate, money } from "../format";
 import { eventPhoto } from "../eventPhotos";
 import { useLoad } from "../hooks";
 import SeatMap from "../components/SeatMap";
-import type { QueueStatus } from "../types";
+import type { PromoQuote, QueueStatus } from "../types";
 
 export default function EventDetail() {
   const { id = "" } = useParams();
@@ -46,6 +46,18 @@ export default function EventDetail() {
   const toggleSeat = (seatId: string) =>
     setPickedSeats((now) => (now.includes(seatId) ? now.filter((s) => s !== seatId) : [...now, seatId]));
   const count = section ? pickedSeats.length : quantity;
+  const [promoInput, setPromoInput] = useState("");
+  const [promo, setPromo] = useState<PromoQuote | null>(null);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  // A quote is for one selection; re-quote when it changes.
+  useEffect(() => { setPromo(null); }, [selected, count]);
+  async function applyPromo() {
+    if (!chosen || !promoInput.trim() || !count) return;
+    if (!user) { navigate("/login", { state: { from: `/events/${id}` } }); return; }
+    setPromoError(null);
+    try { setPromo(await api.promoQuote(id, promoInput.trim(), chosen.id, count)); }
+    catch (e) { setPromo(null); setPromoError((e as Error).message); }
+  }
 
   async function reserve() {
     if (!user) { navigate("/login", { state: { from: `/events/${id}` } }); return; }
@@ -53,7 +65,7 @@ export default function EventDetail() {
     setBusy(true);
     setError(null);
     try {
-      const reservation = await api.reserve(id, chosen.id, count, attemptKey.current, section ? pickedSeats : undefined);
+      const reservation = await api.reserve(id, chosen.id, count, attemptKey.current, section ? pickedSeats : undefined, promo?.code);
       navigate(`/checkout/${reservation.id}`);
     } catch (e) {
       setError((e as Error).message);
@@ -136,6 +148,16 @@ export default function EventDetail() {
               <strong className="right">{money(Number(chosen.price) * quantity)}</strong>
             </div>
           )}
+          {chosen && count > 0 && (
+            <div className="promo-row">
+              <input aria-label="Promo code" placeholder="Promo code" value={promoInput} maxLength={30}
+                onChange={(e) => { setPromoInput(e.target.value); setPromo(null); setPromoError(null); }}
+                onKeyDown={(e) => e.key === "Enter" && applyPromo()} />
+              <button type="button" className="btn btn-ghost btn-sm" onClick={applyPromo} disabled={!promoInput.trim()}>Apply</button>
+            </div>
+          )}
+          {promo && <Alert kind="success">{promo.code}: {promo.percent_off}% off, you save {money(promo.discount)}. New total {money(promo.total)}.</Alert>}
+          <Alert>{promoError}</Alert>
           <Alert>{error}</Alert>
           {mustQueue ? (
             <div className="queue">

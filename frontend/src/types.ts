@@ -37,6 +37,9 @@ export interface TicketType {
   event_id: string;
 }
 
+export interface Promo { id: string; code: string; percent_off: number; max_uses: number; used_count: number; expires_at: string | null }
+export interface PromoQuote { code: string; percent_off: number; subtotal: Money; discount: Money; total: Money }
+
 export interface Seat { id: string; label: string; row: number; number: number; available: boolean }
 export interface SeatSection { ticket_type_id: string; section: string; seats: Seat[] }
 
@@ -70,6 +73,7 @@ export interface CheckoutSummary {
   ticket_type: string;
   quantity: number;
   unit_price: Money;
+  discount: Money;
   total_price: Money;
   status: string;
   expires_at: string;

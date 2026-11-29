@@ -1,6 +1,6 @@
 import type {
   Analytics, CheckIn, CheckoutSummary, EventItem, EventReservation, MyReservation,
-  AuditEvent, PaymentConfig, SeatSection, Payout, QueueStatus, RazorpayOrder, Reservation, Role, Session, TicketType, User,
+  AuditEvent, PaymentConfig, Promo, PromoQuote, SeatSection, Payout, QueueStatus, RazorpayOrder, Reservation, Role, Session, TicketType, User,
 } from "./types";
 
 const BASE = "/api/v1";
@@ -140,11 +140,17 @@ export const api = {
   createTicketType: (eventId: string, body: { name: string; description: string; price: string; total_tickets: number }) =>
     request<TicketType>(`/events/${eventId}/ticket_types`, { method: "POST", body }),
 
-  reserve: (eventId: string, ticketTypeId: string, quantity: number, idempotencyKey: string, seatIds?: string[]) =>
+  reserve: (eventId: string, ticketTypeId: string, quantity: number, idempotencyKey: string, seatIds?: string[], promoCode?: string) =>
     request<Reservation>(`/events/${eventId}/reservations`, {
       method: "POST", idempotencyKey,
-      body: { ticket_type_id: ticketTypeId, ticket_quantity: quantity, ...(seatIds?.length ? { seat_ids: seatIds } : {}) },
+      body: { ticket_type_id: ticketTypeId, ticket_quantity: quantity,
+              ...(seatIds?.length ? { seat_ids: seatIds } : {}), ...(promoCode ? { promo_code: promoCode } : {}) },
     }),
+  promoQuote: (eventId: string, code: string, ticketTypeId: string, quantity: number) =>
+    request<PromoQuote>(`/events/${eventId}/promo_codes/${encodeURIComponent(code)}/quote?ticket_type_id=${ticketTypeId}&quantity=${quantity}`),
+  promos: (eventId: string) => request<Promo[]>(`/events/${eventId}/promo_codes/`),
+  createPromo: (eventId: string, body: { code: string; percent_off: number; max_uses: number }) =>
+    request<Promo>(`/events/${eventId}/promo_codes/`, { method: "POST", body }),
   seatMap: (eventId: string) => request<SeatSection[]>(`/events/${eventId}/seats`),
   createSeatLayout: (eventId: string, ticketTypeId: string, rows: number, seatsPerRow: number) =>
     request<{ seats: number }>(`/events/${eventId}/ticket_types/${ticketTypeId}/seats`, {
