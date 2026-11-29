@@ -61,7 +61,8 @@ def test_links_are_single_use_expire_and_resend_voids_old(client):
     third = link_token()
     assert client.post("/api/v1/auth/verify-email", json={"token": third}).status_code == 204
     assert client.post("/api/v1/auth/verify-email", json={"token": third}).status_code == 400
-    assert client.post("/api/v1/auth/verify-email/resend", headers=h).json()["detail"].startswith("Your email is already")
+    again = client.post("/api/v1/auth/verify-email/resend", headers=h).json()
+    assert again["detail"].startswith("Your email is already")
 
 
 def test_support_script_verifies(client):
