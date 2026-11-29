@@ -167,6 +167,8 @@ await buyer.waitForURL(/\/tickets$/);
 await buyer.getByRole("button", { name: "Cancel booking" }).click();
 await buyer.getByRole("button", { name: /Cancel and refund ₹799/ }).click();
 await buyer.getByText("is on its way back to you").waitFor();
+// The list reloads after the banner appears, so wait for it rather than count at once.
+await buyer.locator(".badge", { hasText: "Refunded" }).waitFor();
 check(await buyer.locator(".badge", { hasText: "Refunded" }).count() === 1, "buyer cancelled a paid booking and was refunded");
 
 // --- organizer cancels the event; buyers see it
