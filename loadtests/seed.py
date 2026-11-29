@@ -1,4 +1,3 @@
-from datetime import datetime
 
 """Creates the scenario: one ticket type with little stock, many buyers.
 
@@ -7,6 +6,7 @@ from datetime import datetime
 import json
 import os
 import uuid
+from datetime import datetime
 
 import src.ledger.models  # noqa: F401
 from src.account.models import Role, User
