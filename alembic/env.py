@@ -39,9 +39,13 @@ target_metadata = Base.metadata
 # ... etc.
 
 
+# Objects managed by hand-written migrations, which autogenerate can't model:
+# the legacy "refunds" table, and the pg_trgm expression index for search.
+UNMANAGED = {("table", "refunds"), ("index", "ix_events_search_trgm")}
+
+
 def include_object(obj, name, type_, reflected, compare_to):
-    # "refunds" predates this codebase's models; leave it alone.
-    return not (type_ == "table" and name == "refunds")
+    return (type_, name) not in UNMANAGED
 
 
 def run_migrations_offline() -> None:
