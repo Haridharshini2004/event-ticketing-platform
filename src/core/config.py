@@ -86,6 +86,10 @@ class Settings(BaseSettings):
 
     IDEMPOTENCY_KEY_TTL_SECONDS: int = 24 * 60 * 60
 
+    # Nightly retention job (src/core/retention.py).
+    AUDIT_RETENTION_DAYS: int = 365
+    WEBHOOK_LOG_RETENTION_DAYS: int = 90
+
     RATE_LIMIT_ENABLED: bool = True
     # Kill switch for WebSocket availability updates (pages still work).
     LIVE_UPDATES_ENABLED: bool = True

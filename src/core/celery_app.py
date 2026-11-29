@@ -1,4 +1,5 @@
 from celery import Celery
+from celery.schedules import crontab
 from celery.signals import before_task_publish, task_prerun, worker_process_init
 
 import src.core.logger  # noqa: F401 — configures JSON logging before any task runs
@@ -61,6 +62,10 @@ celery_app.conf.beat_schedule = {
     "release-expired-reservations": {
         "task": "event.release_expired_reservations",
         "schedule": 60.0,
+    },
+    "purge-expired-data": {
+        "task": "core.purge_expired_data",
+        "schedule": crontab(hour=3, minute=17),  # nightly, off the hour
     },
     "send-event-reminders": {
         "task": "event.send_reminders",

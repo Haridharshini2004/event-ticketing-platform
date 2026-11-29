@@ -40,6 +40,8 @@ CIRCUIT_EVENTS = Counter(
     "circuit_breaker_events_total", "Circuit breaker opened/closed/rejected calls", ["circuit", "event"])
 HTTP_CACHE = Counter(
     "http_conditional_responses_total", "Public GETs answered in full vs 304 Not Modified", ["result"])
+RETENTION_DELETED = Counter(
+    "retention_deleted_rows_total", "Rows removed by the nightly retention job", ["table"])
 REDIS_DEGRADED = Counter(
     "redis_degraded_total", "Times a component fell back because Redis failed", ["component"])
 
