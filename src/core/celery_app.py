@@ -1,5 +1,5 @@
 from celery import Celery
-from celery.signals import before_task_publish, task_prerun
+from celery.signals import before_task_publish, task_prerun, worker_process_init
 
 import src.core.logger  # noqa: F401 — configures JSON logging before any task runs
 from src.core.config import settings
@@ -21,6 +21,13 @@ celery_app.set_default()
 from src.core.observability import init_error_tracking  # noqa: E402
 
 init_error_tracking()
+
+
+@worker_process_init.connect
+def _start_tracing(**_kwargs) -> None:
+    # After the worker forks: span exporters don't survive a fork.
+    from src.core.tracing import init_tracing
+    init_tracing("ticketing-worker")
 
 celery_app.conf.update(
     task_serializer="json",

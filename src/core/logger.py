@@ -8,7 +8,8 @@ from src.core.middleware import get_request_id
 class JsonFormatter(logging.Formatter):
     """Renders one JSON object per log line, with the request's correlation
     id attached so logs from a single request (and any Celery task it
-    enqueued) can be grepped together by request_id."""
+    enqueued) can be grepped together by request_id, and the trace id when
+    tracing is on."""
 
     def format(self, record: logging.LogRecord) -> str:
         payload: dict = {
@@ -20,6 +21,9 @@ class JsonFormatter(logging.Formatter):
             "message": record.getMessage(),
             "request_id": get_request_id(),
         }
+        from src.core.tracing import current_trace_id
+        if trace_id := current_trace_id():
+            payload["trace_id"] = trace_id  # jump from logs to the trace in Jaeger
 
         if record.exc_info:
             payload["exception"] = self.formatException(record.exc_info)

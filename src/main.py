@@ -13,6 +13,7 @@ from src.core.health import router as health_router
 from src.core.middleware import CorrelationIdMiddleware, LoadSheddingMiddleware
 from src.core.observability import init_error_tracking
 from src.core.routes import router as core_router
+from src.core.tracing import init_tracing
 from src.event.live import router as live_router
 from src.event.router import router as event_router
 from src.ledger.routes import router as ledger_router
@@ -23,6 +24,7 @@ from src.webhook.routes import router as webhook_router
 
 init_error_tracking()
 app = FastAPI()
+init_tracing("ticketing-api", app)  # no-op unless OTEL_EXPORTER_OTLP_ENDPOINT is set
 
 app.add_middleware(CorrelationIdMiddleware)
 # Added last = outermost: shed before doing any other work.

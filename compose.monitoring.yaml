@@ -1,9 +1,26 @@
-# Prometheus + Grafana. Add to either stack:
+# Prometheus + Grafana + Jaeger (traces). Add to either stack:
 #   dev:  docker compose -f compose.yaml -f compose.monitoring.yaml up -d
 #   prod: COMPOSE_FILE=...:compose.monitoring.yaml docker compose up -d
 # Both bind to 127.0.0.1 only; in production reach them over an SSH tunnel
 # (ssh -L 3001:localhost:3001 ec2-user@host), never the open internet.
 services:
+  # Traces: OTLP in on 4318, UI on http://localhost:16686
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:16686:16686"
+    restart: unless-stopped
+
+  # Turn tracing on for the app when this file is included.
+  api:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+  celery_worker:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+
   prometheus:
     image: prom/prometheus:v2.55.1
     command:

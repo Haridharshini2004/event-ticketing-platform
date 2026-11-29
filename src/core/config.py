@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     SENTRY_DSN: str = ""
     SENTRY_TRACES_SAMPLE_RATE: float = 0.0
     GIT_SHA: str = "dev"
+    # Distributed tracing; empty endpoint disables it (e.g. http://jaeger:4318).
+    OTEL_EXPORTER_OTLP_ENDPOINT: str = ""
+    OTEL_TRACES_SAMPLE_RATE: float = 1.0
 
     # Used instead of S3 when AWS_S3_BUCKET is empty.
     MEDIA_DIR: str = "media"
