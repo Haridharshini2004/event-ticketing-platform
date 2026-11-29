@@ -348,3 +348,10 @@ code { font-family: ui-monospace, monospace; background: var(--placeholder); pad
 .verify-banner { background: #fff7ed; border-bottom: 1px solid #fed7aa; color: #9a3412; font-size: 0.9rem; }
 .verify-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 8px; padding-bottom: 8px; flex-wrap: wrap; }
 @media (prefers-color-scheme: dark) { .verify-banner { background: #2d1a05; border-color: #78350f; color: #fdba74; } }
+
+/* --- two-factor -------------------------------------------------------------------- */
+.otp-input { font-size: 1.4rem; letter-spacing: 0.35em; text-align: center; font-variant-numeric: tabular-nums; }
+.mfa-setup { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+.mfa-setup .form { flex: 1; min-width: 240px; }
+.qr-small { width: 180px; height: 180px; image-rendering: pixelated; background: #fff; padding: 8px; border-radius: 10px; }
+.recovery-codes { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, max-content); gap: 8px 24px; margin: 12px 0 16px; }

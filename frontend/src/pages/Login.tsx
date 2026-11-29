@@ -5,7 +5,9 @@ import { Alert } from "../components/ui";
 import { AuthShell, PasswordField } from "../components/authui";
 
 export default function Login() {
-  const { login, notice } = useAuth();
+  const { login, completeSecondFactor, notice } = useAuth();
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [code, setCode] = useState("");
   const navigate = useNavigate();
   const state = useLocation().state as { from?: string; message?: string } | null;
   const [email, setEmail] = useState("");
@@ -18,7 +20,12 @@ export default function Login() {
     setBusy(true);
     setError(null);
     try {
-      await login(email.trim(), password);
+      if (mfaToken) {
+        await completeSecondFactor(mfaToken, code);
+      } else {
+        const challenge = await login(email.trim(), password);
+        if (challenge) { setMfaToken(challenge); return; }
+      }
       navigate(state?.from ?? "/", { replace: true });
     } catch (err) {
       setError((err as Error).message);
@@ -31,6 +38,19 @@ export default function Login() {
     <AuthShell title="Welcome back" subtitle="Sign in to book tickets and see your passes."
       footer={<>New here? <Link to="/signup">Create an account</Link></>}>
       {(state?.message || notice) && <Alert kind="info">{state?.message ?? notice}</Alert>}
+      {mfaToken ? (
+        <form onSubmit={submit} className="form">
+          <p className="muted">Enter the 6-digit code from your authenticator app, or one of your recovery codes.</p>
+          <div className="field">
+            <label htmlFor="otp">Authentication code</label>
+            <input id="otp" required autoFocus autoComplete="one-time-code" inputMode="text" maxLength={20}
+              className="otp-input" value={code} onChange={(e) => setCode(e.target.value)} />
+          </div>
+          <Alert>{error}</Alert>
+          <button className="btn btn-primary btn-block btn-lg" disabled={busy}>{busy ? "Verifying…" : "Verify and sign in"}</button>
+          <button type="button" className="btn btn-ghost btn-block" onClick={() => { setMfaToken(null); setCode(""); setError(null); }}>Back</button>
+        </form>
+      ) : (
       <form onSubmit={submit} className="form">
         <div className="field">
           <label htmlFor="email">Email</label>
@@ -41,6 +61,7 @@ export default function Login() {
         <Alert>{error}</Alert>
         <button className="btn btn-primary btn-block btn-lg" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
       </form>
+      )}
     </AuthShell>
   );
 }

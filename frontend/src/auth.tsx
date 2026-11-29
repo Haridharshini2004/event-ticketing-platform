@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, refreshSession, session, setSessionEndedHandler } from "./api";
+import { api, refreshSession, session, setSessionEndedHandler, type WebToken } from "./api";
 import type { User } from "./types";
 
 interface AuthState {
@@ -7,7 +7,9 @@ interface AuthState {
   loading: boolean;
   /** Set when the session ended on its own (expired, revoked elsewhere). */
   notice: string | null;
-  login: (email: string, password: string) => Promise<void>;
+  /** Resolves to an MFA challenge token when a second step is needed. */
+  login: (email: string, password: string) => Promise<string | null>;
+  completeSecondFactor: (mfaToken: string, code: string) => Promise<void>;
   logout: () => Promise<void>;
   /** Clears local state without a server call (after "sign out everywhere"). */
   forget: (notice?: string) => void;
@@ -34,11 +36,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refreshSession().then((data) => setUser(data?.user ?? null)).finally(() => setLoading(false));
   }, [forget]);
 
-  const login = async (email: string, password: string) => {
-    const data = await api.login(email, password);
+  const start = (data: WebToken) => {
     session.set(data.access_token);
     setUser(data.user);
     setNotice(null);
+  };
+
+  const login = async (email: string, password: string) => {
+    const data = await api.login(email, password);
+    if ("mfa_required" in data) return data.mfa_token;
+    start(data);
+    return null;
+  };
+
+  const completeSecondFactor = async (mfaToken: string, code: string) => {
+    start(await api.loginSecondFactor(mfaToken, code));
   };
 
   const logout = async () => {
@@ -49,7 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (session.has()) setUser(await api.me());
   }, []);
 
-  return <AuthContext.Provider value={{ user, loading, notice, login, logout, forget, refreshUser }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, loading, notice, login, completeSecondFactor, logout, forget, refreshUser }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthState {

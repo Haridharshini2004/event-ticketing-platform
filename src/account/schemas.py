@@ -52,6 +52,7 @@ class UserResponseSchema(BaseUserSchema, BaseResponseSchema):
     is_active: bool
     is_superuser: bool
     email_verified: bool = False
+    mfa_enabled: bool = False
     token_version: int = Field(default=0, exclude=True)
     is_profile_complete: bool
 

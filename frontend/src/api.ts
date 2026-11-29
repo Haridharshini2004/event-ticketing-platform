@@ -45,6 +45,7 @@ async function failure(res: Response): Promise<ApiError> {
 }
 
 export interface WebToken { access_token: string; expires_in: number; user: User }
+export interface MfaChallenge { mfa_required: true; mfa_token: string }
 
 // One refresh at a time, per tab and across tabs: the server rotates the
 // refresh token on every use, so parallel refreshes would race. The Web
@@ -104,7 +105,12 @@ async function request<T>(path: string, opts: Options = {}, retried = false): Pr
 
 export const api = {
   login: (email: string, password: string) =>
-    request<WebToken>("/auth/login", { method: "POST", body: { email, password } }),
+    request<WebToken | MfaChallenge>("/auth/login", { method: "POST", body: { email, password } }),
+  loginSecondFactor: (mfaToken: string, code: string) =>
+    request<WebToken>("/auth/login/2fa", { method: "POST", body: { mfa_token: mfaToken, code } }),
+  mfaSetup: () => request<{ secret: string; otpauth_uri: string; qr_png_base64: string }>("/auth/2fa/setup", { method: "POST" }),
+  mfaEnable: (code: string) => request<{ recovery_codes: string[] }>("/auth/2fa/enable", { method: "POST", body: { code } }),
+  mfaDisable: (code: string) => request<void>("/auth/2fa/disable", { method: "POST", body: { code } }),
   logout: () => request<void>("/auth/logout", { method: "POST" }),
   sessions: () => request<Session[]>("/auth/sessions"),
   activity: () => request<AuditEvent[]>("/auth/activity"),

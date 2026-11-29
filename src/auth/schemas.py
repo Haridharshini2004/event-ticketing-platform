@@ -41,3 +41,24 @@ class PasswordResetConfirmSchema(BaseModel):
 
 class TokenOnlySchema(BaseModel):
     token: str = Field(min_length=20, max_length=200)
+
+
+class MfaChallengeSchema(BaseModel):
+    """Returned by /auth/login instead of a session when 2FA is on."""
+    mfa_required: bool = True
+    mfa_token: str
+
+
+class MfaCompleteSchema(BaseModel):
+    mfa_token: str = Field(max_length=1000)
+    code: str = Field(min_length=6, max_length=20)
+
+
+class MfaCodeSchema(BaseModel):
+    code: str = Field(min_length=6, max_length=20)
+
+
+class MfaSetupSchema(BaseModel):
+    secret: str
+    otpauth_uri: str
+    qr_png_base64: str

@@ -60,6 +60,13 @@ class User(AbstractBaseModel):
     # src/auth/email_verification.py).
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
 
+    # Two-factor sign-in (src/auth/mfa.py). The secret is encrypted; it's set
+    # during setup and only active once totp_enabled_at is set. The last
+    # accepted time step stops a code being replayed.
+    totp_secret_enc: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    totp_enabled_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
+    totp_last_step: Mapped[int | None] = mapped_column(Integer(), nullable=True)
+
     # Embedded in every JWT; bumping it revokes all of the user's tokens
     # (log out everywhere, password change). JWTs are otherwise unrevocable.
     token_version: Mapped[int] = mapped_column(
@@ -69,6 +76,10 @@ class User(AbstractBaseModel):
     role: Mapped["Role"] = relationship(single_parent=True)
 
     profile: Mapped["UserProfile"] = relationship(back_populates="user")
+
+    @property
+    def mfa_enabled(self) -> bool:
+        return self.totp_enabled_at is not None
 
     @property
     def email_verified(self) -> bool:

@@ -16,13 +16,19 @@ from fastapi.routing import APIRouter
 from fastapi.security import OAuth2PasswordRequestForm
 
 from src.account.dependencies import CurrentUser
+from src.account.models import User
 from src.account.schemas import UserResponseSchema
 from src.account.services import UserService
 from src.audit import service as audit
 from src.auth.email_verification import EmailVerificationService
+from src.auth.mfa import MfaService
 from src.auth.password_reset import PasswordResetService, send_reset_email
 from src.auth.schemas import (
     LoginSchema,
+    MfaChallengeSchema,
+    MfaCodeSchema,
+    MfaCompleteSchema,
+    MfaSetupSchema,
     PasswordResetConfirmSchema,
     PasswordResetRequestSchema,
     SessionSchema,
@@ -67,9 +73,20 @@ def _check_credentials(db: DbSession, email: str, password: str) -> UserResponse
         # Same message either way, so login can't reveal which emails exist.
         raise AuthenticationErrorException("Incorrect email or password.")
     rate_limit.clear_login_failures(email)
+    return user
+
+
+def _signed_in(db: DbSession, user) -> None:
     AUTH_EVENTS.labels(event="login").inc()
     audit.record(db, "auth.login", actor_id=user.id, commit=True)
-    return user
+
+
+def _start_web_session(db: DbSession, user, request: Request, response: Response) -> WebTokenSchema:
+    _signed_in(db, user)
+    raw = SessionService.start(db, user.id, request)
+    db.commit()
+    set_cookie(response, raw)
+    return _web_token(user)
 
 
 def _access_token(user) -> str:
@@ -90,21 +107,54 @@ def login_for_access_token(
     db: DbSession,
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
 ) -> TokenSchema:
-    """API clients and Swagger: bearer token only, no cookie."""
+    """API clients and Swagger: bearer token only, no cookie. Accounts with
+    two-factor sign-in must use the web sign-in (which asks for the code)."""
     user = _check_credentials(db, form_data.username, form_data.password)
+    if user.mfa_enabled:
+        raise AuthenticationErrorException(
+            "Two-factor sign-in is on for this account; sign in on the website.")
+    _signed_in(db, user)
     return TokenSchema(access_token=_access_token(user), token_type="bearer")
 
 
 @router.post("/login", dependencies=[Depends(rate_limit.per_ip(rate_limit.LOGIN))])
 def login(
     db: DbSession, payload: LoginSchema, request: Request, response: Response
-) -> WebTokenSchema:
-    """Web app sign-in: access token in the body, refresh token in a cookie."""
+) -> WebTokenSchema | MfaChallengeSchema:
+    """Web app sign-in: access token in the body, refresh token in a cookie.
+    With two-factor on, returns a challenge for /auth/login/2fa instead."""
     user = _check_credentials(db, payload.email, payload.password)
-    raw = SessionService.start(db, user.id, request)
-    db.commit()
-    set_cookie(response, raw)
-    return _web_token(user)
+    if user.mfa_enabled:
+        return MfaChallengeSchema(mfa_token=MfaService.challenge_token(user))
+    return _start_web_session(db, user, request, response)
+
+
+@router.post("/login/2fa", dependencies=[Depends(rate_limit.per_ip(rate_limit.LOGIN))])
+def login_second_factor(
+    db: DbSession, payload: MfaCompleteSchema, request: Request, response: Response
+) -> WebTokenSchema:
+    """Second step: the challenge from /auth/login plus an authenticator
+    code (or a recovery code)."""
+    user = MfaService.complete_challenge(db, payload.mfa_token, payload.code)
+    return _start_web_session(db, UserResponseSchema.model_validate(user), request, response)
+
+
+@router.post("/2fa/setup")
+def setup_two_factor(db: DbSession, current_user: CurrentUser) -> MfaSetupSchema:
+    """Step 1: a new secret and QR code to scan. Not active until enabled."""
+    return MfaService.start_setup(db, db.get(User, current_user.id))
+
+
+@router.post("/2fa/enable")
+def enable_two_factor(db: DbSession, payload: MfaCodeSchema, current_user: CurrentUser) -> dict:
+    """Step 2: prove the app works. Returns recovery codes, shown only once."""
+    return {"recovery_codes": MfaService.enable(db, db.get(User, current_user.id), payload.code)}
+
+
+@router.post("/2fa/disable", status_code=status.HTTP_204_NO_CONTENT)
+def disable_two_factor(db: DbSession, payload: MfaCodeSchema, current_user: CurrentUser) -> None:
+    """Needs a current code (or a recovery code), not just a session."""
+    MfaService.disable(db, db.get(User, current_user.id), payload.code)
 
 
 @router.post("/refresh", dependencies=[Depends(require_fetch_header)])

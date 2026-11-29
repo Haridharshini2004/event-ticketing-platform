@@ -8,6 +8,10 @@ import { utc } from "../format";
 import { useLoad } from "../hooks";
 
 const ACTIVITY: Record<string, string> = {
+  "auth.2fa_enabled": "Two-factor sign-in turned on",
+  "auth.2fa_disabled": "Two-factor sign-in turned off",
+  "auth.2fa_failed": "Wrong two-factor code entered",
+  "auth.recovery_code_used": "Recovery code used",
   "auth.login": "Signed in",
   "auth.logout": "Signed out",
   "auth.logout_all": "Signed out everywhere",
@@ -36,8 +40,57 @@ function ago(iso: string): string {
   return hours < 24 ? `${hours} h ago` : `${Math.round(hours / 24)} days ago`;
 }
 
+function TwoFactor({ enabled, onChange }: { enabled: boolean; onChange: () => Promise<void> }) {
+  const [setup, setSetup] = useState<{ secret: string; qr_png_base64: string } | null>(null);
+  const [code, setCode] = useState("");
+  const [recovery, setRecovery] = useState<string[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true); setError(null);
+    try { await fn(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  };
+
+  return (
+    <section className="card">
+      <h2>Two-factor sign-in {enabled && <span className="badge badge-completed inline-badge">On</span>}</h2>
+      {recovery ? (
+        <>
+          <Alert kind="success">Two-factor sign-in is on. Save these recovery codes somewhere safe: each works once if you lose your phone. They won't be shown again.</Alert>
+          <ul className="recovery-codes">{recovery.map((c) => <li key={c}><code>{c}</code></li>)}</ul>
+          <button className="btn btn-primary" onClick={() => setRecovery(null)}>I've saved them</button>
+        </>
+      ) : enabled ? (
+        <form className="form inline-form" onSubmit={(e) => { e.preventDefault(); run(async () => { await api.mfaDisable(code); setCode(""); await onChange(); }); }}>
+          <p className="muted small" style={{ flexBasis: "100%", margin: 0 }}>Signing in needs your password plus a code from your authenticator app. To turn it off, enter a current code.</p>
+          <input required placeholder="6-digit code" autoComplete="one-time-code" maxLength={20} value={code} onChange={(e) => setCode(e.target.value)} />
+          <button className="btn btn-ghost danger" disabled={busy}>Turn off</button>
+        </form>
+      ) : setup ? (
+        <div className="mfa-setup">
+          <img src={`data:image/png;base64,${setup.qr_png_base64}`} alt="QR code for your authenticator app" className="qr-small" />
+          <form className="form" onSubmit={(e) => { e.preventDefault(); run(async () => {
+            setRecovery((await api.mfaEnable(code)).recovery_codes); setSetup(null); setCode(""); await onChange(); }); }}>
+            <p className="small">1. Scan with Google Authenticator, Authy or similar. Can't scan? Enter this key: <code>{setup.secret}</code></p>
+            <p className="small">2. Enter the 6-digit code the app shows:</p>
+            <input required autoFocus className="otp-input" autoComplete="one-time-code" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} />
+            <button className="btn btn-primary" disabled={busy}>Turn on</button>
+          </form>
+        </div>
+      ) : (
+        <>
+          <p className="muted small">Protect your account with a code from your phone, even if your password leaks.</p>
+          <button className="btn btn-primary" disabled={busy} onClick={() => run(async () => setSetup(await api.mfaSetup()))}>Set up two-factor sign-in</button>
+        </>
+      )}
+      <Alert>{error}</Alert>
+    </section>
+  );
+}
+
 export default function Account() {
-  const { user, forget } = useAuth();
+  const { user, forget, refreshUser } = useAuth();
   const navigate = useNavigate();
   const sessions = useLoad(api.sessions);
   const activity = useLoad(api.activity);
@@ -125,6 +178,8 @@ export default function Account() {
           <button className="btn btn-ghost danger" onClick={signOutEverywhere}>Sign out everywhere</button>
         </section>
       </div>
+
+      <TwoFactor enabled={user.mfa_enabled} onChange={refreshUser} />
 
       <section className="card">
         <h2>Recent security activity</h2>

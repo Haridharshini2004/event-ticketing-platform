@@ -31,6 +31,17 @@ class RefreshToken(AbstractBaseModel):
     ip_address: Mapped[str | None] = mapped_column(String(64))
 
 
+class MfaRecoveryCode(AbstractBaseModel):
+    """Single-use backup codes for a lost authenticator; stored hashed."""
+
+    __tablename__ = "mfa_recovery_codes"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime())
+
+
 class EmailVerificationToken(AbstractBaseModel):
     """Single-use, stored hashed; a new one voids older ones."""
 
