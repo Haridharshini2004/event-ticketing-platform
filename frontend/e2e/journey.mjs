@@ -94,7 +94,7 @@ check(await org.locator("img.photo-preview").evaluate((img) => img.complete && i
 const buyer = await newPage();
 await signup(buyer, "ATT", `fan${run}`);
 await buyer.goto(BASE);
-await buyer.getByPlaceholder("Search by name").fill(run);
+await buyer.getByLabel("Search events").fill(run);
 await shot(buyer, "events-search");
 const card = buyer.getByRole("link", { name: new RegExp(`Jazz Night ${run}`) });
 check(await card.locator("img.event-img").evaluate((img) => img.complete && img.naturalWidth > 0), "photo shown on the event card");
