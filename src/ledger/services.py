@@ -17,6 +17,16 @@ from src.ledger.repositories import LedgerAccountRepository, LedgerEntryReposito
 from src.ledger.schemas import LedgerEntryResponseSchema, PayoutResponseSchema
 
 PLATFORM_CLEARING_ACCOUNT = "platform_clearing"
+# Every purchase credits the clearing account and locks its row, so one
+# clearing row would serialize all purchases platform-wide. It's split into
+# shards chosen by transaction id; the platform's clearing balance is their
+# sum. (Hot-account sharding, as payment ledgers do.)
+CLEARING_SHARDS = 8
+
+
+def clearing_account_name(transaction_id: uuid.UUID) -> str:
+    # Must match the SQL in migration 3d5b9e2f7c41: last byte of the uuid.
+    return f"{PLATFORM_CLEARING_ACCOUNT}:{transaction_id.bytes[15] % CLEARING_SHARDS}"
 PLATFORM_REVENUE_ACCOUNT = "platform_revenue"
 
 # A flat platform fee taken out of the organizer's payout; kept as a
@@ -35,8 +45,8 @@ class LedgerService:
         credit_account: LedgerAccount,
         amount: Decimal,
     ) -> None:
-        debit_balance = LedgerEntryRepository.get_balance(db, debit_account.id) - amount
-        credit_balance = LedgerEntryRepository.get_balance(db, credit_account.id) + amount
+        debit_balance = LedgerAccountRepository.apply(db, debit_account.id, -amount)
+        credit_balance = LedgerAccountRepository.apply(db, credit_account.id, amount)
 
         LedgerEntryRepository.create(
             db, debit_account.id, transaction_id, "debit", amount, debit_balance
@@ -56,7 +66,7 @@ class LedgerService:
             db, owner_type="customer", owner_id=transaction.user_id
         )
         clearing_account = LedgerAccountRepository.get_or_create(
-            db, owner_type="platform", name=PLATFORM_CLEARING_ACCOUNT
+            db, owner_type="platform", name=clearing_account_name(transaction.id)
         )
 
         LedgerAccountRepository.lock(db, customer_account, clearing_account)
@@ -102,9 +112,10 @@ class LedgerService:
         settled_count = 0
 
         with atomic_transaction(db):
-            clearing_account = LedgerAccountRepository.get_or_create(
-                db, owner_type="platform", name=PLATFORM_CLEARING_ACCOUNT
-            )
+            clearing_shards = {
+                name: LedgerAccountRepository.get_or_create(db, owner_type="platform", name=name)
+                for name in {clearing_account_name(t.id) for t in transactions}
+            }
             organizer_account = LedgerAccountRepository.get_or_create(
                 db, owner_type="organizer", owner_id=event.organizer_id
             )
@@ -113,7 +124,7 @@ class LedgerService:
             )
             # Held until commit, so concurrent payouts can't both pay.
             LedgerAccountRepository.lock(
-                db, clearing_account, organizer_account, revenue_account
+                db, *clearing_shards.values(), organizer_account, revenue_account
             )
 
             for transaction in transactions:
@@ -129,6 +140,7 @@ class LedgerService:
 
                 fee = (transaction.amount * PLATFORM_FEE_RATE).quantize(Decimal("0.01"))
                 payout_amount = transaction.amount - fee
+                clearing_account = clearing_shards[clearing_account_name(transaction.id)]
 
                 cls._write_paired_entries(
                     db, transaction.id, clearing_account, organizer_account, payout_amount

@@ -1,7 +1,7 @@
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from src.core.db import DbSession
@@ -40,6 +40,16 @@ class LedgerAccountRepository:
         )
 
     @staticmethod
+    def apply(db: DbSession, account_id: uuid.UUID, delta: Decimal) -> Decimal:
+        """Moves the running balance and returns the new value, in one
+        statement (the row is already locked by `lock`)."""
+        return db.execute(
+            update(LedgerAccount).where(LedgerAccount.id == account_id)
+            .values(balance=LedgerAccount.balance + delta)
+            .returning(LedgerAccount.balance)
+        ).scalar_one()
+
+    @staticmethod
     def get_by_id(db: DbSession, account_id: uuid.UUID) -> LedgerAccount | None:
         return db.get(LedgerAccount, account_id)
 
@@ -68,6 +78,12 @@ class LedgerEntryRepository:
 
     @staticmethod
     def get_balance(db: DbSession, account_id: uuid.UUID) -> Decimal:
+        """O(1): the running balance on the account row."""
+        return db.scalar(select(LedgerAccount.balance).where(LedgerAccount.id == account_id))
+
+    @staticmethod
+    def sum_entries(db: DbSession, account_id: uuid.UUID) -> Decimal:
+        """O(entries): recomputes from history. For consistency checks only."""
         signed = case(
             (LedgerEntry.direction == "credit", LedgerEntry.amount),
             else_=-LedgerEntry.amount,

@@ -40,7 +40,17 @@ def balance(owner_type, owner_id=None, name=None):
         return LedgerEntryRepository.get_balance(db, account.id) if account else Decimal("0")
 
 
+def clearing_total():
+    with SessionLocal() as db:
+        return db.scalar(select(func.coalesce(func.sum(LedgerAccount.balance), 0)).where(
+            LedgerAccount.name.like("platform_clearing:%")))
+
+
 def ledger_is_balanced():
+    """Debits equal credits, and every running balance equals its entries."""
+    with SessionLocal() as db:
+        for account in db.scalars(select(LedgerAccount)):
+            assert account.balance == LedgerEntryRepository.sum_entries(db, account.id), account
     with SessionLocal() as db:
         totals = dict(db.execute(select(LedgerEntry.direction, func.sum(LedgerEntry.amount))
                                  .group_by(LedgerEntry.direction)).all())
@@ -66,7 +76,7 @@ def test_refund_before_payout_reverses_the_purchase(make_sale):
     assert cancel(sale, rid) == {"status": "refunded", "refunded_amount": "10.00"}
     assert status_of(rid) == "refunded" and stock_state(sale) == (2, 0)
     assert balance("customer", sale.user.id) == 0
-    assert balance("platform", name="platform_clearing") == 0
+    assert clearing_total() == 0
     assert ledger_is_balanced()
     with SessionLocal() as db:
         transaction = db.scalar(select(Transaction).where(Transaction.reservation_id == rid))

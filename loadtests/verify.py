@@ -5,7 +5,7 @@
 import json
 import sys
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 
 import src.ledger.models  # noqa: F401
 from loadtests.seed import SCENARIO
@@ -13,7 +13,7 @@ from src.core.db import SessionLocal
 from src.core.models import DataLookup
 from src.event.models.event import Ticket, TicketType
 from src.event.models.reservation import Reservation, Transaction
-from src.ledger.models import LedgerEntry
+from src.ledger.models import LedgerAccount, LedgerEntry
 
 
 def main() -> None:
@@ -38,6 +38,13 @@ def main() -> None:
             select(LedgerEntry.direction, func.sum(LedgerEntry.amount))
             .where(LedgerEntry.transaction_id.in_(paid))
             .group_by(LedgerEntry.direction)).all())
+        # Running balances (updated concurrently by every purchase) must
+        # equal what the entries add up to, for every account.
+        signed = case((LedgerEntry.direction == "credit", LedgerEntry.amount), else_=-LedgerEntry.amount)
+        sums = select(LedgerEntry.account_id, func.sum(signed).label("total")) \
+            .group_by(LedgerEntry.account_id).subquery()
+        drifted = db.scalar(select(func.count()).select_from(LedgerAccount).join(
+            sums, sums.c.account_id == LedgerAccount.id).where(LedgerAccount.balance != sums.c.total))
 
     total, remaining = ticket_type.total_tickets, ticket_type.remaining_tickets
     print(f"stock={total} issued={issued} sold={sold} remaining={remaining} "
@@ -47,6 +54,7 @@ def main() -> None:
         "remaining matches issued": remaining == total - issued,
         "one payment per sold ticket": payments == sold,
         "ledger balances": totals.get("debit") == totals.get("credit"),
+        "running balances match entries": drifted == 0,
     }
     for name, ok in checks.items():
         print(f"{'PASS' if ok else 'FAIL'}: {name}")

@@ -40,6 +40,10 @@ class LedgerAccount(AbstractBaseModel):
     owner_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(), nullable=True)
 
     name: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    # Running balance, updated in the same statement that posts an entry, so
+    # reading it is O(1). (Summing entries made every purchase O(history).)
+    balance: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0"), server_default="0")
 
     entries: Mapped[list["LedgerEntry"]] = relationship(back_populates="account")
 

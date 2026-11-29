@@ -55,10 +55,10 @@ from src.event.services.stock import StockService
 from src.ledger.models import LedgerAccount
 from src.ledger.repositories import LedgerAccountRepository, LedgerEntryRepository
 from src.ledger.services import (
-    PLATFORM_CLEARING_ACCOUNT,
     PLATFORM_FEE_RATE,
     PLATFORM_REVENUE_ACCOUNT,
     LedgerService,
+    clearing_account_name,
 )
 from src.payment.models import PaymentOrder
 from src.payment.razorpay import RazorpayClient
@@ -217,7 +217,7 @@ class CancellationService:
         amount = transaction.amount
         accounts = LedgerAccountRepository.get_or_create
         customer = accounts(db, owner_type="customer", owner_id=transaction.user_id)
-        clearing = accounts(db, owner_type="platform", name=PLATFORM_CLEARING_ACCOUNT)
+        clearing = accounts(db, owner_type="platform", name=clearing_account_name(transaction.id))
         organizer = accounts(db, owner_type="organizer", owner_id=reservation.event.organizer_id)
         revenue = accounts(db, owner_type="platform", name=PLATFORM_REVENUE_ACCOUNT)
         # Same accounts, same id order as payouts: a refund and a payout for
