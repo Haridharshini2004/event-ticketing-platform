@@ -8,6 +8,7 @@ services:
       DB_POOL_SIZE: 8
       DB_MAX_OVERFLOW: 12
       EMAILS_ENABLED: "false"
+      LIVE_UPDATES_ENABLED: ${LIVE_UPDATES_ENABLED:-true}
 
   locust:
     image: locustio/locust:2.32.4

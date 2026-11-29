@@ -13,6 +13,7 @@ from src.core.health import router as health_router
 from src.core.middleware import CorrelationIdMiddleware
 from src.core.observability import init_error_tracking
 from src.core.routes import router as core_router
+from src.event.live import router as live_router
 from src.event.router import router as event_router
 from src.ledger.routes import router as ledger_router
 from src.payment.routes import router as payment_router
@@ -33,6 +34,7 @@ app.include_router(auth_router, prefix="/api/v1")
 app.include_router(audit_router, prefix="/api/v1")
 app.include_router(promo_router, prefix="/api/v1")
 app.include_router(waitlist_router, prefix="/api/v1")
+app.include_router(live_router, prefix="/api/v1")
 app.include_router(ledger_router, prefix="/api/v1")
 app.include_router(webhook_router, prefix="/api/v1")
 app.include_router(payment_router, prefix="/api/v1")

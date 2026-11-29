@@ -7,6 +7,7 @@ import { eventDate, money } from "../format";
 import { eventPhoto } from "../eventPhotos";
 import { useLoad } from "../hooks";
 import SeatMap from "../components/SeatMap";
+import { useLiveStock } from "../live";
 import type { PromoQuote, QueueStatus } from "../types";
 
 export default function EventDetail() {
@@ -41,6 +42,18 @@ export default function EventDetail() {
   const chosen = types.data?.find((t) => t.id === selected);
   const seatMap = useLoad(() => api.seatMap(id), [id]);
   const section = seatMap.data?.find((s) => s.ticket_type_id === selected);
+  // Live availability: counts and seat maps update as others book.
+  const live = useLiveStock(id, (update) => {
+    types.setData((current) => current?.map((t) =>
+      t.id in update.remaining ? { ...t, remaining_tickets: update.remaining[t.id] } : t) ?? current);
+    if (update.taken_seats) {
+      const taken = new Set(update.taken_seats);
+      seatMap.setData((current) => current?.map((sec) => ({
+        ...sec, seats: sec.seats.map((seat) => ({ ...seat, available: !taken.has(seat.id) })) })) ?? current);
+      // A seat someone else just took can't stay in your selection.
+      setPickedSeats((now) => now.filter((seatId) => !taken.has(seatId)));
+    }
+  });
   const [pickedSeats, setPickedSeats] = useState<string[]>([]);
   useEffect(() => { setPickedSeats([]); }, [selected]);
   const toggleSeat = (seatId: string) =>
@@ -129,7 +142,7 @@ export default function EventDetail() {
           </aside>
         ) : (
         <aside className="card booking">
-          <h2>Tickets</h2>
+          <h2>Tickets {live && <span className="live-dot" title="Availability updates live">Live</span>}</h2>
           {types.loading && <Spinner />}
           {types.data?.length === 0 && <p className="muted">Tickets aren't on sale yet.</p>}
           <div className="ticket-options">

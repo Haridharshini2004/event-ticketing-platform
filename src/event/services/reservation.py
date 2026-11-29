@@ -21,6 +21,7 @@ from src.core.logger import logger
 from src.core.metrics import PAYMENTS, REDIS_DEGRADED, SOLD_OUT, TICKETS_RESERVED
 from src.core.models import DataLookup
 from src.core.repositories import DataLookupRepository
+from src.event import live
 from src.event.cache_keys import event_namespace
 from src.event.enums import (
     RESERVATION_STATUS_TYPE,
@@ -129,6 +130,7 @@ class ReservationService:
             SOLD_OUT.labels(strategy=settings.STOCK_STRATEGY).inc()
             raise
         TICKETS_RESERVED.labels(strategy=settings.STOCK_STRATEGY).inc(ticket_quantity)
+        live.publish(event_id)
 
         cache.invalidate(event_namespace(event_id))
 
@@ -535,6 +537,8 @@ class ReservationService:
                 REDIS_DEGRADED.labels(component="stock").inc()  # reconciliation fixes it
 
         cache.invalidate(*(event_namespace(e) for e in event_ids))
+        for event_id in event_ids:
+            live.publish(event_id)
 
         return len(released)
 

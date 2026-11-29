@@ -77,6 +77,8 @@ class Settings(BaseSettings):
     IDEMPOTENCY_KEY_TTL_SECONDS: int = 24 * 60 * 60
 
     RATE_LIMIT_ENABLED: bool = True
+    # Kill switch for WebSocket availability updates (pages still work).
+    LIVE_UPDATES_ENABLED: bool = True
 
     # Browser sessions: a short access token in memory plus a rotating
     # refresh token in an httpOnly cookie.

@@ -38,6 +38,7 @@ from src.core.exceptions import (
 from src.core.logger import logger
 from src.core.metrics import PAYMENTS, REDIS_DEGRADED
 from src.core.repositories import DataLookupRepository
+from src.event import live
 from src.event.cache_keys import EVENT_LIST, event_namespace
 from src.event.enums import (
     RESERVATION_STATUS_TYPE,
@@ -244,3 +245,4 @@ class CancellationService:
             except RedisError:
                 REDIS_DEGRADED.labels(component="stock").inc()  # reconciliation fixes it
         cache.invalidate(event_namespace(event_id))
+        live.publish(event_id)

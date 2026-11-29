@@ -1,3 +1,5 @@
+from datetime import datetime
+
 """Creates the scenario: one ticket type with little stock, many buyers.
 
     docker compose exec -T api python -m loadtests.seed
@@ -29,7 +31,8 @@ def main() -> None:
         # would measure bcrypt, not booking.
         users = [
             User(id=uuid.uuid4(), username=f"{run}{i}",
-                 email=f"lt{run}{i}@example.com", role_id=role.id, password="!")
+                 email=f"lt{run}{i}@example.com", role_id=role.id, password="!",
+                 email_verified_at=datetime.now())  # booking requires a verified email
             for i in range(BUYERS + 1)
         ]
         db.add_all(users)
