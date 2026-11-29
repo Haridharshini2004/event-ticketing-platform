@@ -1,12 +1,20 @@
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, literal, select, text, update
 
 from src.account.models import User
 from src.core.db import DbSession
 from src.core.logger import logger
 from src.event.models.event import Event, TicketType
+
+# Must match the indexed expression in migration a9f3c2e1d7b4.
+# Parenthesized: custom operators like <% bind tighter than || in Postgres.
+SEARCH_DOCUMENT = (Event.name + " " + Event.venue + " " + Event.location).self_group()
+# Typos score ~0.4-0.6, unrelated text 0 (measured on sample searches).
+# Letters swapped in very short words ("pnue") can still miss: a known
+# limit of trigram matching.
+SEARCH_THRESHOLD = "0.4"
 
 
 class EventRepository:
@@ -34,14 +42,16 @@ class EventRepository:
         if upcoming_only:
             query = query.filter(Event.end_time >= func.now(), Event.canceled_at.is_(None))
         if search:
-            # Escape LIKE wildcards so "%" in a search is a literal "%".
-            pattern = "%" + search.replace("\\", "\\\\").replace(
-                "%", "\\%").replace("_", "\\_") + "%"
-            query = query.filter(or_(
-                Event.name.ilike(pattern, escape="\\"),
-                Event.location.ilike(pattern, escape="\\"),
-                Event.venue.ilike(pattern, escape="\\"),
-            ))
+            # Typo-tolerant: "jaz concrt" finds "Jazz Concert". `<%` is
+            # pg_trgm's word-similarity operator; with the threshold set for
+            # this transaction it can use the GIN index ix_events_search_trgm
+            # (see its migration) instead of scanning every event.
+            db.execute(text("SET LOCAL pg_trgm.word_similarity_threshold = :t"
+                            ).bindparams(t=SEARCH_THRESHOLD))
+            query = query.filter(literal(search).op("<%")(SEARCH_DOCUMENT))
+            return (query.order_by(func.word_similarity(search, SEARCH_DOCUMENT).desc(),
+                                   Event.start_time, Event.id)
+                    .limit(limit).offset(offset).all())
         return (query.order_by(Event.start_time, Event.id)
                 .limit(limit).offset(offset).all())
 

@@ -51,7 +51,7 @@ export default function Events() {
       <section className="hero">
         <h1>Find your next event</h1>
         <p>Seats are held for 15 minutes while you pay. No overselling, no double charges.</p>
-        <input className="search" type="search" placeholder="Search by name, city or venue" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search events" />
+        <input className="search" type="search" placeholder="Search events, cities or venues (typos are fine)" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search events" />
       </section>
       <Alert>{error}</Alert>
       {!loading && !error && events.length === 0 && (

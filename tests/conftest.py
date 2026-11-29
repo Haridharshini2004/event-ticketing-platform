@@ -55,6 +55,12 @@ LOOKUPS = [
 ]
 
 
+# Tables come from the models, not migrations, so install the extensions the
+# migrations would (pg_trgm powers typo-tolerant search).
+with engine.begin() as conn:
+    conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
+
+
 @pytest.fixture(autouse=True)
 def clean_state():
     Base.metadata.drop_all(engine)

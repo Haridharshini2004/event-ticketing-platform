@@ -288,3 +288,18 @@ def test_lists_are_paged_and_load_relations_in_bulk(make_sale, client, auth):
     # 25 bookings must not mean 25+ queries (no N+1): auth, ownership check,
     # the page, and one bulk load per relationship.
     assert len(statements) <= 10, len(statements)
+
+
+def test_search_tolerates_typos_and_ranks_best_match_first(make_sale, client):
+    from src.event.models.event import Event
+    names = {"Jazz Concert": "Blue Note", "Jazz Brunch": "Cafe", "Rock Night": "Arena"}
+    sales = [make_sale(stock=1) for _ in names]
+    with SessionLocal() as db:
+        for sale, (name, venue) in zip(sales, names.items(), strict=True):
+            db.execute(update(Event).where(Event.id == sale.event_id)
+                       .values(name=name, venue=venue, location="Pune"))
+        db.commit()
+    found = [e["name"] for e in client.get("/api/v1/events/?q=jaz concrt").json()]
+    assert found[0] == "Jazz Concert" and "Rock Night" not in found
+    assert [e["name"] for e in client.get("/api/v1/events/?q=puen").json()]  # city typo
+    assert client.get("/api/v1/events/?q=xylophone").json() == []
