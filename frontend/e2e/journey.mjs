@@ -13,6 +13,8 @@ import { fileURLToPath } from "node:url";
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:5173";
 const PASSWORD = "tickets at the gate";
 const SHOTS = process.env.E2E_SHOTS;
+const VERIFY_CMD = process.env.VERIFY_CMD ??
+  "docker compose exec -T api python -m scripts.verify_email {email}";
 const PASS_CODE_CMD = process.env.PASS_CODE_CMD ??
   `docker compose exec -T api python -c "from src.event.services.ticket_pass import pass_code; print(pass_code('{id}'))"`;
 const run = Date.now().toString(36).slice(-5);
@@ -44,6 +46,10 @@ async function signup(page, role, username) {
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByLabel("Confirm password").fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByRole("button", { name: "Log out" }).waitFor();
+  await page.getByText("Confirm your email").waitFor();  // unverified banner
+  execSync(VERIFY_CMD.replace("{email}", `${username}@example.com`));
+  await page.reload();
   await page.getByRole("button", { name: "Log out" }).waitFor();
 }
 

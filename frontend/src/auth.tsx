@@ -11,6 +11,8 @@ interface AuthState {
   logout: () => Promise<void>;
   /** Clears local state without a server call (after "sign out everywhere"). */
   forget: (notice?: string) => void;
+  /** Re-reads the profile (e.g. after verifying the email). */
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -43,7 +45,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try { await api.logout(); } finally { forget(); }
   };
 
-  return <AuthContext.Provider value={{ user, loading, notice, login, logout, forget }}>{children}</AuthContext.Provider>;
+  const refreshUser = useCallback(async () => {
+    if (session.has()) setUser(await api.me());
+  }, []);
+
+  return <AuthContext.Provider value={{ user, loading, notice, login, logout, forget, refreshUser }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthState {

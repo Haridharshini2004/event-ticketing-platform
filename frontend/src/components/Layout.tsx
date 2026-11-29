@@ -1,5 +1,24 @@
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { api } from "../api";
 import { useAuth } from "../auth";
+
+function VerifyBanner({ email }: { email: string }) {
+  const [message, setMessage] = useState<string | null>(null);
+  return (
+    <div className="verify-banner" role="status">
+      <div className="container verify-inner">
+        <span>{message ?? <>Confirm your email (<strong>{email}</strong>) to start booking. Check your inbox.</>}</span>
+        {!message && (
+          <button className="btn btn-ghost btn-sm" onClick={() =>
+            api.resendVerification().then((r) => setMessage(r.detail)).catch((e: Error) => setMessage(e.message))}>
+            Resend link
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export default function Layout() {
   const { user, logout } = useAuth();
@@ -35,6 +54,7 @@ export default function Layout() {
           </nav>
         </div>
       </header>
+      {user && !user.email_verified && <VerifyBanner email={user.email} />}
       <main className="container main"><Outlet /></main>
     </>
   );

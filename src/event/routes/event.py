@@ -4,6 +4,7 @@ from fastapi import Header, Query, Request, UploadFile
 from fastapi.routing import APIRouter
 
 from src.account.dependencies import CurrentUser
+from src.auth.email_verification import require_verified
 from src.core import rate_limit
 from src.core.db import DbSession
 from src.core.exceptions import NotFoundException
@@ -51,6 +52,7 @@ def create_events(
     payload: EventCreateSchema,
     current_user: CurrentUser,
 ) -> EventResponseSchema:
+    require_verified(current_user)
     return EventService.create_events(db, payload, current_user.id)
 
 
@@ -156,6 +158,7 @@ def create_reservations(
     idempotency_key: str = Header(..., alias="Idempotency-Key", max_length=100),
 ) -> ReservationResponseSchema:
     rate_limit.hit(rate_limit.RESERVE, str(current_user.id))
+    require_verified(current_user)
     raw_body = payload.model_dump_json().encode()
 
     response, _ = IdempotencyService.execute(

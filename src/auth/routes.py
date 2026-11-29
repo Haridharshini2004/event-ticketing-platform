@@ -19,12 +19,14 @@ from src.account.dependencies import CurrentUser
 from src.account.schemas import UserResponseSchema
 from src.account.services import UserService
 from src.audit import service as audit
+from src.auth.email_verification import EmailVerificationService
 from src.auth.password_reset import PasswordResetService, send_reset_email
 from src.auth.schemas import (
     LoginSchema,
     PasswordResetConfirmSchema,
     PasswordResetRequestSchema,
     SessionSchema,
+    TokenOnlySchema,
     TokenSchema,
     WebTokenSchema,
 )
@@ -151,6 +153,21 @@ def revoke_session(db: DbSession, session_id: uuid.UUID, current_user: CurrentUs
     SessionService.revoke(db, current_user.id, session_id)
     audit.record(db, "auth.session_revoked", actor_id=current_user.id,
                  target_type="session", target_id=session_id, commit=True)
+
+
+@router.post("/verify-email", status_code=status.HTTP_204_NO_CONTENT,
+             dependencies=[Depends(rate_limit.per_ip(RESET_PER_IP))])
+def verify_email(db: DbSession, payload: TokenOnlySchema) -> None:
+    EmailVerificationService.confirm(db, payload.token)
+
+
+@router.post("/verify-email/resend", status_code=status.HTTP_202_ACCEPTED)
+def resend_verification(db: DbSession, current_user: CurrentUser) -> dict[str, str]:
+    rate_limit.hit(RESET_PER_EMAIL, current_user.email.lower())
+    if current_user.email_verified:
+        return {"detail": "Your email is already verified."}
+    EmailVerificationService.send(db, current_user.id)
+    return {"detail": f"We've sent a new link to {current_user.email}."}
 
 
 @router.post("/password-reset/request", status_code=status.HTTP_202_ACCEPTED,

@@ -343,3 +343,8 @@ code { font-family: ui-monospace, monospace; background: var(--placeholder); pad
 .waitlist { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 12px; }
 .waitlist-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--primary-soft); border-radius: 10px; padding: 10px 12px; }
 .waitlist-row .btn { flex-shrink: 0; }
+
+/* --- email verification banner ------------------------------------------------ */
+.verify-banner { background: #fff7ed; border-bottom: 1px solid #fed7aa; color: #9a3412; font-size: 0.9rem; }
+.verify-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 8px; padding-bottom: 8px; flex-wrap: wrap; }
+@media (prefers-color-scheme: dark) { .verify-banner { background: #2d1a05; border-color: #78350f; color: #fdba74; } }

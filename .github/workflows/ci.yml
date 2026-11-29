@@ -169,6 +169,7 @@ jobs:
           E2E_SHOTS: ${{ github.workspace }}/e2e-shots
           PASS_CODE_CMD: >-
             cd .. && python -c "from src.event.services.ticket_pass import pass_code; print(pass_code('{id}'))"
+          VERIFY_CMD: cd .. && python -m scripts.verify_email {email}
         run: mkdir -p ../e2e-shots && npm run e2e
       - name: Upload screenshots and logs
         if: always()

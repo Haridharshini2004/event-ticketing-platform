@@ -9,6 +9,7 @@ export interface User {
   email: string;
   role: { name: string; code: string };
   is_superuser: boolean;
+  email_verified: boolean;
 }
 
 export interface EventItem {

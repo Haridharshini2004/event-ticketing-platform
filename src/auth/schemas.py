@@ -37,3 +37,7 @@ class PasswordResetRequestSchema(BaseModel):
 class PasswordResetConfirmSchema(BaseModel):
     token: str = Field(min_length=20, max_length=200)
     new_password: str = Field(max_length=200)
+
+
+class TokenOnlySchema(BaseModel):
+    token: str = Field(min_length=20, max_length=200)

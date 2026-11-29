@@ -1,7 +1,9 @@
 import uuid
+from datetime import datetime
 
 from sqlalchemy import (
     Boolean,
+    DateTime,
     ForeignKey,
     Integer,
     String,
@@ -54,6 +56,10 @@ class User(AbstractBaseModel):
 
     is_profile_complete: Mapped[bool] = mapped_column(Boolean(), default=False)
 
+    # Booking and creating events need a verified email (see
+    # src/auth/email_verification.py).
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
+
     # Embedded in every JWT; bumping it revokes all of the user's tokens
     # (log out everywhere, password change). JWTs are otherwise unrevocable.
     token_version: Mapped[int] = mapped_column(
@@ -63,6 +69,10 @@ class User(AbstractBaseModel):
     role: Mapped["Role"] = relationship(single_parent=True)
 
     profile: Mapped["UserProfile"] = relationship(back_populates="user")
+
+    @property
+    def email_verified(self) -> bool:
+        return self.email_verified_at is not None
 
     def __repr__(self) -> str:
         return f"{self.username} <{self.email}>"

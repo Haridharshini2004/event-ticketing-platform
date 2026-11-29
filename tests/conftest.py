@@ -5,6 +5,7 @@ things under test). They use their own database and Redis DB:
 """
 import os
 import uuid
+from datetime import datetime
 from types import SimpleNamespace
 
 # Must be set before anything under src/ reads settings.
@@ -76,7 +77,8 @@ def make_sale():
             db.flush()
             suffix = uuid.uuid4().hex[:6]
             user = User(username=f"u{suffix}", email=f"{suffix}@example.com",
-                        role_id=role.id, password="x")
+                        role_id=role.id, password="x",
+                        email_verified_at=datetime.utcnow())
             db.add(user)
             db.flush()
             event = Event(name="e", organizer_id=user.id, description="d",

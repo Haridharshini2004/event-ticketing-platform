@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, status
 
 from src.account.dependencies import CurrentUser, SuperUser
 from src.account.schemas import (
@@ -24,11 +24,22 @@ router = APIRouter(prefix="/users", tags=["Account"])
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(rate_limit.per_ip(rate_limit.SIGNUP))],
 )
-def create_user(db: DbSession, user: UserSchema) -> UserResponseSchema:
+def create_user(
+    db: DbSession, user: UserSchema, background: BackgroundTasks,
+) -> UserResponseSchema:
     """
-    Create a new user.
+    Create a new user. A verification link is emailed; booking needs it.
     """
-    return UserService.create_user(db, user)
+    created = UserService.create_user(db, user)
+    background.add_task(send_verification, created.id)
+    return created
+
+
+def send_verification(user_id: uuid.UUID) -> None:
+    from src.auth.email_verification import EmailVerificationService
+    from src.core.db import SessionLocal
+    with SessionLocal() as db:
+        EmailVerificationService.send(db, user_id)
 
 
 @router.get("/")

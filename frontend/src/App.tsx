@@ -13,6 +13,7 @@ import OrganizerEvent from "./pages/OrganizerEvent";
 import Account from "./pages/Account";
 import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
+import VerifyEmail from "./pages/VerifyEmail";
 import { Empty } from "./components/ui";
 
 export default function App() {
@@ -27,6 +28,7 @@ export default function App() {
             <Route path="signup" element={<Signup />} />
             <Route path="forgot-password" element={<ForgotPassword />} />
             <Route path="reset-password" element={<ResetPassword />} />
+            <Route path="verify-email" element={<VerifyEmail />} />
             <Route path="account" element={<RequireAuth><Account /></RequireAuth>} />
             <Route path="checkout/:id" element={<RequireAuth><Checkout /></RequireAuth>} />
             <Route path="tickets" element={<RequireAuth><MyTickets /></RequireAuth>} />

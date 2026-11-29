@@ -109,6 +109,8 @@ export const api = {
   sessions: () => request<Session[]>("/auth/sessions"),
   activity: () => request<AuditEvent[]>("/auth/activity"),
   revokeSession: (id: string) => request<void>(`/auth/sessions/${id}`, { method: "DELETE" }),
+  verifyEmail: (token: string) => request<void>("/auth/verify-email", { method: "POST", body: { token } }),
+  resendVerification: () => request<{ detail: string }>("/auth/verify-email/resend", { method: "POST" }),
   requestPasswordReset: (email: string) =>
     request<{ detail: string }>("/auth/password-reset/request", { method: "POST", body: { email } }),
   resetPassword: (token: string, new_password: string) =>

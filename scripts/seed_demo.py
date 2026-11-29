@@ -102,6 +102,7 @@ def get_or_create_user(db, username, email, role_code) -> User:
     if db.scalar(select(User).where(User.username == username)):
         username = f"{username[:7]}{uuid.uuid4().hex[:3]}"  # name taken
     user = User(username=username, email=email, role_id=role.id,
+                email_verified_at=datetime.now(),
                 password=UserService.get_password_hash(PASSWORD))
     db.add(user)
     db.commit()

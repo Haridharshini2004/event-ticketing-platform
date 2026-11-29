@@ -31,6 +31,18 @@ class RefreshToken(AbstractBaseModel):
     ip_address: Mapped[str | None] = mapped_column(String(64))
 
 
+class EmailVerificationToken(AbstractBaseModel):
+    """Single-use, stored hashed; a new one voids older ones."""
+
+    __tablename__ = "email_verification_tokens"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime())
+
+
 class PasswordResetToken(AbstractBaseModel):
     """Single-use, short-lived; stored hashed like refresh tokens."""
 
