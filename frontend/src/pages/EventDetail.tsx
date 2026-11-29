@@ -46,6 +46,26 @@ export default function EventDetail() {
   const toggleSeat = (seatId: string) =>
     setPickedSeats((now) => (now.includes(seatId) ? now.filter((s) => s !== seatId) : [...now, seatId]));
   const count = section ? pickedSeats.length : quantity;
+  const soldOutTypes = (types.data ?? []).filter((t) => t.remaining_tickets === 0);
+  const [waitlist, setWaitlist] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (!user) return;
+    for (const t of soldOutTypes) {
+      api.waitlistStatus(id, t.id).then((s) => setWaitlist((w) => ({ ...w, [t.id]: s.position }))).catch(() => {});
+    }
+  }, [user, id, soldOutTypes.length]);
+  async function toggleWaitlist(ticketTypeId: string) {
+    if (!user) { navigate("/login", { state: { from: `/events/${id}` } }); return; }
+    try {
+      if (waitlist[ticketTypeId]) {
+        await api.leaveWaitlist(id, ticketTypeId);
+        setWaitlist((w) => ({ ...w, [ticketTypeId]: 0 }));
+      } else {
+        const s = await api.joinWaitlist(id, ticketTypeId);
+        setWaitlist((w) => ({ ...w, [ticketTypeId]: s.position }));
+      }
+    } catch (e) { setError((e as Error).message); }
+  }
   const [promoInput, setPromoInput] = useState("");
   const [promo, setPromo] = useState<PromoQuote | null>(null);
   const [promoError, setPromoError] = useState<string | null>(null);
@@ -146,6 +166,21 @@ export default function EventDetail() {
                 {Array.from({ length: Math.min(10, chosen.remaining_tickets) }, (_, i) => i + 1).map((n) => <option key={n}>{n}</option>)}
               </select>
               <strong className="right">{money(Number(chosen.price) * quantity)}</strong>
+            </div>
+          )}
+          {soldOutTypes.length > 0 && (
+            <div className="waitlist">
+              {soldOutTypes.map((t) => (
+                <div key={t.id} className="waitlist-row">
+                  <span className="small">
+                    <strong>{t.name}</strong> is sold out.{" "}
+                    {waitlist[t.id] ? `You're #${waitlist[t.id]} on the waitlist; we'll email you if tickets come back.` : "Get an email if tickets come back."}
+                  </span>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => toggleWaitlist(t.id)}>
+                    {waitlist[t.id] ? "Leave waitlist" : "Join waitlist"}
+                  </button>
+                </div>
+              ))}
             </div>
           )}
           {chosen && count > 0 && (

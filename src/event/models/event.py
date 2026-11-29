@@ -65,6 +65,10 @@ class Event(AbstractBaseModel):
 
     image_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
+    # Set once the day-before reminder emails have gone out (claimed
+    # atomically, so overlapping beat runs never send twice).
+    reminder_sent_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
+
     # Set when the organizer cancels; every paid booking is then refunded.
     canceled_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
     cancel_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)

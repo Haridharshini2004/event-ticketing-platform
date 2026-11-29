@@ -151,6 +151,12 @@ export const api = {
   promos: (eventId: string) => request<Promo[]>(`/events/${eventId}/promo_codes/`),
   createPromo: (eventId: string, body: { code: string; percent_off: number; max_uses: number }) =>
     request<Promo>(`/events/${eventId}/promo_codes/`, { method: "POST", body }),
+  joinWaitlist: (eventId: string, ticketTypeId: string) =>
+    request<{ waiting: boolean; position: number }>(`/events/${eventId}/ticket_types/${ticketTypeId}/waitlist`, { method: "POST" }),
+  leaveWaitlist: (eventId: string, ticketTypeId: string) =>
+    request<void>(`/events/${eventId}/ticket_types/${ticketTypeId}/waitlist`, { method: "DELETE" }),
+  waitlistStatus: (eventId: string, ticketTypeId: string) =>
+    request<{ waiting: boolean; position: number }>(`/events/${eventId}/ticket_types/${ticketTypeId}/waitlist`),
   seatMap: (eventId: string) => request<SeatSection[]>(`/events/${eventId}/seats`),
   createSeatLayout: (eventId: string, ticketTypeId: string, rows: number, seatsPerRow: number) =>
     request<{ seats: number }>(`/events/${eventId}/ticket_types/${ticketTypeId}/seats`, {

@@ -338,3 +338,8 @@ section.card { margin-bottom: 20px; }
 .promo-row input { flex: 1; text-transform: uppercase; }
 .summary .discount td { color: var(--success); }
 code { font-family: ui-monospace, monospace; background: var(--placeholder); padding: 1px 6px; border-radius: 5px; }
+
+/* --- waitlist --------------------------------------------------------------------- */
+.waitlist { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 12px; }
+.waitlist-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--primary-soft); border-radius: 10px; padding: 10px 12px; }
+.waitlist-row .btn { flex-shrink: 0; }

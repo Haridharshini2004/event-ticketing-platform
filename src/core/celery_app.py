@@ -36,7 +36,7 @@ celery_app.conf.update(
 
 # Picked up by phase 1-3 task modules (webhook delivery, waiting-queue
 # admission, idempotency-key cleanup) as they're added.
-celery_app.autodiscover_tasks(["src.webhook", "src.event", "src.core"])
+celery_app.autodiscover_tasks(["src.webhook", "src.event", "src.core", "src.waitlist"])
 
 celery_app.conf.beat_schedule = {
     "reconcile-stock-counters": {
@@ -54,6 +54,10 @@ celery_app.conf.beat_schedule = {
     "release-expired-reservations": {
         "task": "event.release_expired_reservations",
         "schedule": 60.0,
+    },
+    "send-event-reminders": {
+        "task": "event.send_reminders",
+        "schedule": 900.0,
     },
     "finish-event-cancellations": {
         "task": "event.finish_event_cancellations",

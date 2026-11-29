@@ -17,6 +17,7 @@ from src.event.router import router as event_router
 from src.ledger.routes import router as ledger_router
 from src.payment.routes import router as payment_router
 from src.promo.routes import router as promo_router
+from src.waitlist.routes import router as waitlist_router
 from src.webhook.routes import router as webhook_router
 
 init_error_tracking()
@@ -31,6 +32,7 @@ app.include_router(event_router, prefix="/api/v1", tags=["Event"])
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(audit_router, prefix="/api/v1")
 app.include_router(promo_router, prefix="/api/v1")
+app.include_router(waitlist_router, prefix="/api/v1")
 app.include_router(ledger_router, prefix="/api/v1")
 app.include_router(webhook_router, prefix="/api/v1")
 app.include_router(payment_router, prefix="/api/v1")

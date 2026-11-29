@@ -524,6 +524,8 @@ class ReservationService:
                 released.append(
                     (reservation.ticket_type_id, reservation.ticket_quantity))
 
+        from src.waitlist.tasks import enqueue_released
+        enqueue_released(released)
         # Only after the DB commit, so Redis never runs ahead of it.
         for ticket_type_id, quantity in released:
             try:

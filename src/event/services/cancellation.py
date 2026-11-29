@@ -235,6 +235,8 @@ class CancellationService:
     @staticmethod
     def _after_commit(event_id: uuid.UUID, released: list[tuple[uuid.UUID, int]]) -> None:
         """Redis only after the DB commit, so it never runs ahead of it."""
+        from src.waitlist.tasks import enqueue_released
+        enqueue_released(released)
         for ticket_type_id, quantity in released:
             try:
                 if StockService.read(ticket_type_id) is not None:
