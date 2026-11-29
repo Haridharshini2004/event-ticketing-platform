@@ -102,9 +102,10 @@ with ThreadPoolExecutor(20) as pool:
 won = sum(r.status_code == 200 for r in attempts)
 remaining = next(t for t in client.get(f"{API}/events/{event['id']}/ticket_types").json()
                  if t["id"] == ticket_type["id"])["remaining_tickets"]
+others = sorted(Counter(r.status_code for r in attempts if r.status_code != 200).items())
 check(won == left and remaining == 0,
       f"40 buyers on {len({instance(r) for r in attempts})} instances: {won} got the last {left} "
-      f"tickets, remaining={remaining} (others: {sorted(Counter(r.status_code for r in attempts if r.status_code != 200).items())})")
+      f"tickets, remaining={remaining} (others: {others})")
 
 client.post(f"{API}/events/{event['id']}/cancel", headers=org, json={"reason": "scale check cleanup"})
 failed = [m for ok, m in results if not ok]
