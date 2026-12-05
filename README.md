@@ -27,6 +27,8 @@ An event ticketing platform built to stay correct under flash-sale traffic: no o
 | **QR entry pass** | **Organizer dashboard** | **Mobile** |
 | ![Ticket QR](docs/screenshots/ticket-qr.png) | ![Organizer dashboard](docs/screenshots/organizer-dashboard.png) | ![Mobile](docs/screenshots/mobile.png) |
 
+**Interview guide:** [docs/INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md) explains the project as you'd present it: the pitch, a request walked end to end, each design decision and its trade-off, the measured numbers, likely questions with answers, and known weaknesses.
+
 **Design doc:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) covers the requirements, request flows (with sequence diagrams), correctness guarantees, the security model, failure modes, scaling to 100×, and the trade-offs behind each decision.
 
 **What this fork adds** to the original CRUD app (see the commit history):

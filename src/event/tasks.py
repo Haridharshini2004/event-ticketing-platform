@@ -1,8 +1,10 @@
+import asyncio
 import uuid
 
 from celery import shared_task
 from sqlalchemy import select
 
+from src.core.config import settings
 from src.core.db import SessionLocal
 from src.core.logger import logger
 from src.event.models.event import TicketType
@@ -83,3 +85,23 @@ def admit_from_waiting_queues() -> None:
                 admitted = WaitingQueueService.admit_batch(event_id)
                 if admitted:
                     logger.info(f"Admitted {admitted} user(s) for event {event_id}.")
+
+
+# Retried with backoff: a mail server hiccup shouldn't cost a buyer their pass.
+@shared_task(name="event.send_ticket_email", autoretry_for=(Exception,),
+             retry_backoff=30, max_retries=5)
+def send_ticket_email(user_id: str, reservation_id: str) -> None:
+    if not settings.EMAILS_ENABLED:
+        logger.info(f"Ticket email for {reservation_id} not sent (EMAILS_ENABLED=false).")
+        return
+    from src.event.background_tasks import send_email
+    asyncio.run(send_email(uuid.UUID(user_id), uuid.UUID(reservation_id)))
+
+
+def enqueue_ticket_email(user_id: uuid.UUID, reservation_id: uuid.UUID) -> None:
+    """Call after the payment commits. Best effort: a broker outage must not
+    fail a paid booking, and the pass is always in My tickets."""
+    try:
+        send_ticket_email.apply_async(args=[str(user_id), str(reservation_id)], retry=False)
+    except Exception:
+        logger.exception(f"Could not enqueue the ticket email for {reservation_id}.")

@@ -76,6 +76,11 @@ await org.getByText("Event created").waitFor();
 const eventUrl = org.url();
 const eventId = eventUrl.split("/").pop();
 check(eventUrl.includes("/organizer/events/"), "event created, landed on manage page");
+await org.getByRole("button", { name: "Change time zone" }).click();
+await org.getByLabel("Venue time zone").fill("Asia/Kolkata");
+await org.getByRole("button", { name: "Save", exact: true }).click();
+await org.getByText("(Asia/Kolkata)").waitFor();
+check(true, "organizer set the venue time zone");
 for (const [name, desc, price, qty] of [["General", "Standing", "799", "100"], ["VIP", "Front rows + drink", "2499", "20"]]) {
   await org.getByPlaceholder("Name (e.g. VIP)").fill(name);
   await org.getByPlaceholder("Description").fill(desc);

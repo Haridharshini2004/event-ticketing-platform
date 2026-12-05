@@ -5,7 +5,7 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.account.schemas import UserResponseSchema
-from src.core.schemas import BaseResponseSchema, DataLookupResponseSchema
+from src.core.schemas import BaseResponseSchema
 from src.event.schemas.ticket import TicketTypeSchema
 
 
@@ -51,19 +51,6 @@ class PurchaseRequestSchema(BaseModel):
 class PurchaseResponseSchema(BaseResponseSchema, PurchaseRequestSchema):
     reservation_id: uuid.UUID
     user_id: uuid.UUID
-    model_config: ConfigDict = {
-        "from_attributes": True
-    }
-
-
-class TransactionResponseSchema(BaseModel, BaseResponseSchema):
-    transaction_date: datetime
-    # TODO: consider doing this amount calculation in the backend
-    amount: Decimal
-    reservation: ReservationSchema
-    payment_method: str
-    payment_status: DataLookupResponseSchema
-
     model_config: ConfigDict = {
         "from_attributes": True
     }

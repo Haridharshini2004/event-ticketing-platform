@@ -186,6 +186,7 @@ class PaymentService:
                     order.provider_payment_id = payment_id
                     order.transaction_id = transaction.id
                     transaction_settled = True
+                    paid_by = (order.user_id, order.reservation_id)
                     db.flush()
                     db.refresh(transaction)
                     response = PurchaseResponseSchema.model_validate(transaction)
@@ -209,4 +210,7 @@ class PaymentService:
         if delivery_ids or transaction_settled:
             PAYMENTS.labels(provider=PROVIDER, outcome="paid").inc()
         enqueue_webhooks(delivery_ids)
+        if transaction_settled:  # once per payment, however many confirmations arrive
+            from src.event.tasks import enqueue_ticket_email
+            enqueue_ticket_email(*paid_by)
         return response
