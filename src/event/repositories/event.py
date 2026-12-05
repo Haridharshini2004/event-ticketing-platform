@@ -40,7 +40,8 @@ class EventRepository:
             .join(User, Event.organizer_id == User.id)
         )
         if upcoming_only:
-            query = query.filter(Event.end_time >= func.now(), Event.canceled_at.is_(None))
+            query = query.filter(Event.ends_at >= func.timezone("UTC", func.now()),
+                                 Event.canceled_at.is_(None))
         if search:
             # Typo-tolerant: "jaz concrt" finds "Jazz Concert". `<%` is
             # pg_trgm's word-similarity operator; with the threshold set for
@@ -56,12 +57,13 @@ class EventRepository:
                 .limit(limit).offset(offset).all())
 
     @staticmethod
-    def get_events_by_organizer(db: DbSession, organizer_id: UUID):
+    def get_events_by_organizer(db: DbSession, organizer_id: UUID, limit: int, offset: int):
         return (
             db.query(Event, User.email.label("organizer_email"))
             .join(User, Event.organizer_id == User.id)
             .filter(Event.organizer_id == organizer_id)
-            .order_by(Event.start_time)
+            .order_by(Event.start_time, Event.id)
+            .limit(limit).offset(offset)
             .all()
         )
 

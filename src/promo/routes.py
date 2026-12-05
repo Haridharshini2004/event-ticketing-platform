@@ -10,6 +10,7 @@ from src.account.dependencies import CurrentUser
 from src.audit import service as audit
 from src.core.db import DbSession
 from src.core.exceptions import NotFoundException
+from src.core.pagination import Paging
 from src.event.models.event import TicketType
 from src.event.services.event import EventService
 from src.promo.models import PromoCode
@@ -57,11 +58,13 @@ def create_promo(db: DbSession, event_id: uuid.UUID, payload: PromoCreateSchema,
 
 
 @router.get("/")
-def list_promos(db: DbSession, event_id: uuid.UUID, current_user: CurrentUser) -> list[PromoSchema]:
+def list_promos(db: DbSession, event_id: uuid.UUID, current_user: CurrentUser,
+                page: Paging) -> list[PromoSchema]:
     """Organizer only: codes with live usage."""
     EventService.get_owned_event(db, event_id, current_user.id)
     return db.scalars(select(PromoCode).where(PromoCode.event_id == event_id)
-                      .order_by(PromoCode.created_at)).all()
+                      .order_by(PromoCode.created_at, PromoCode.id)
+                      .limit(page.limit).offset(page.offset)).all()
 
 
 @router.get("/{code}/quote")

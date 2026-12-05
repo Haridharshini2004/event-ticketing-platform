@@ -43,9 +43,10 @@ class WebhookService:
         return webhook
 
     @staticmethod
-    def list_for(db: DbSession, user_id: uuid.UUID) -> list[Webhook]:
+    def list_for(db: DbSession, user_id: uuid.UUID, limit: int, offset: int) -> list[Webhook]:
         return list(db.scalars(
-            select(Webhook).where(Webhook.organizer_id == user_id)))
+            select(Webhook).where(Webhook.organizer_id == user_id)
+            .order_by(Webhook.created_at, Webhook.id).limit(limit).offset(offset)))
 
     @classmethod
     def rotate_secret(

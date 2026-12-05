@@ -45,7 +45,7 @@ def rules() -> dict:
         "audit_events": (AuditEvent, AuditEvent.created_at
                          < now - timedelta(days=settings.AUDIT_RETENTION_DAYS)),
         "waitlist_entries": (WaitlistEntry, WaitlistEntry.event_id.in_(
-            select(Event.id).where(or_(Event.end_time < now, Event.canceled_at.isnot(None))))),
+            select(Event.id).where(or_(Event.ends_at < now, Event.canceled_at.isnot(None))))),
     }
 
 

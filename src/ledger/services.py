@@ -183,9 +183,10 @@ class LedgerService:
 
     @staticmethod
     def get_entries(
-        db: DbSession, account_id: uuid.UUID, user_id: uuid.UUID
+        db: DbSession, account_id: uuid.UUID, user_id: uuid.UUID,
+        limit: int, offset: int,
     ) -> list[LedgerEntryResponseSchema]:
         LedgerService._check_access(db, account_id, user_id)
 
-        entries = LedgerEntryRepository.get_for_account(db, account_id)
+        entries = LedgerEntryRepository.get_for_account(db, account_id, limit, offset)
         return [LedgerEntryResponseSchema.model_validate(e) for e in entries]

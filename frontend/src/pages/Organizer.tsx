@@ -6,7 +6,7 @@ import { eventDate } from "../format";
 import { eventPhoto } from "../eventPhotos";
 import { useLoad } from "../hooks";
 
-const blank = { name: "", description: "", venue: "", location: "", start_time: "", end_time: "", total_tickets: 100, high_demand: false };
+const blank = { name: "", description: "", venue: "", location: "", start_time: "", end_time: "", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, total_tickets: 100, high_demand: false };
 
 export default function Organizer() {
   const events = useLoad(api.myEvents);
@@ -47,6 +47,7 @@ export default function Organizer() {
           <label>City<input required value={form.location} onChange={set("location")} /></label>
           <label>Starts<input type="datetime-local" required value={form.start_time} onChange={set("start_time")} /></label>
           <label>Ends<input type="datetime-local" required value={form.end_time} onChange={set("end_time")} /></label>
+          <label className="span-2">Venue time zone<input required maxLength={64} placeholder="Asia/Kolkata" value={form.timezone} onChange={set("timezone")} /></label>
           <label>Capacity<input type="number" min={1} required value={form.total_tickets} onChange={set("total_tickets")} /></label>
           <label className="check">
             <input type="checkbox" checked={form.high_demand} onChange={(e) => setForm({ ...form, high_demand: e.target.checked })} />

@@ -94,11 +94,14 @@ class LedgerEntryRepository:
         )
 
     @staticmethod
-    def get_for_account(db: DbSession, account_id: uuid.UUID) -> list[LedgerEntry]:
+    def get_for_account(
+        db: DbSession, account_id: uuid.UUID, limit: int, offset: int
+    ) -> list[LedgerEntry]:
         return list(db.scalars(
             select(LedgerEntry)
             .where(LedgerEntry.account_id == account_id)
-            .order_by(LedgerEntry.created_at)
+            .order_by(LedgerEntry.created_at, LedgerEntry.id)
+            .limit(limit).offset(offset)
         ))
 
     @staticmethod

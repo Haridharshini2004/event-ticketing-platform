@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.core.schemas import BaseResponseSchema
+from src.core.schemas import BaseResponseSchema, PatchSchema
 from src.event.schemas.event import EventSchema
 
 
@@ -71,7 +71,7 @@ class TicketTypeCreateSchema(TicketTypeSchema):
     total_tickets: int = Field(gt=0, le=1_000_000)
 
 
-class TicketTypeUpdateSchema(UpdateTicketTypeSchema):
+class TicketTypeUpdateSchema(UpdateTicketTypeSchema, PatchSchema):
     name: str | None = Field(default=None, min_length=1, max_length=50)
     description: str | None = Field(default=None, max_length=1000)
     price: Decimal | None = Field(default=None, ge=0, le=1_000_000, max_digits=9, decimal_places=2)

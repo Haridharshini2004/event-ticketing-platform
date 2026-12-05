@@ -49,6 +49,7 @@ from src.event.schemas.reservation import (
 from src.event.services.seating import SeatingService
 from src.event.services.stock import StockDecrementResult, StockService
 from src.event.services.waiting_queue import WaitingQueueService
+from src.event.timezones import now_utc
 from src.ledger.services import LedgerService
 from src.promo.service import PromoService
 from src.webhook.services import WebhookService
@@ -100,6 +101,9 @@ class ReservationService:
         event: Event = db.get(Event, event_id)
         if event.canceled_at:
             raise BadRequestException("This event has been cancelled.")
+        # Same rule as the public listing: bookable until the event ends.
+        if event.ends_at <= now_utc():
+            raise BadRequestException("This event has already ended.")
         admission = (
             WaitingQueueService.consume_admission(event_id, current_user.id)
             if event.high_demand else nullcontext()

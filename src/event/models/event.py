@@ -14,11 +14,14 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
     false,
+    func,
 )
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.account.models import User
 from src.core.models import AbstractBaseModel, DataLookup
+from src.event.timezones import to_utc
 
 
 class Event(AbstractBaseModel):
@@ -46,6 +49,29 @@ class Event(AbstractBaseModel):
     start_time: Mapped[datetime] = mapped_column(DateTime(), nullable=False)
 
     end_time: Mapped[datetime] = mapped_column(DateTime(), nullable=False)
+
+    # start_time and end_time are wall-clock times in this IANA zone.
+    timezone: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="UTC", server_default="UTC")
+
+    # The same moments in naive UTC, usable on an instance and in a query.
+    @hybrid_property
+    def starts_at(self) -> datetime:
+        return to_utc(self.start_time, self.timezone)
+
+    @starts_at.inplace.expression
+    @classmethod
+    def _starts_at_sql(cls):
+        return func.timezone("UTC", func.timezone(cls.timezone, cls.start_time))
+
+    @hybrid_property
+    def ends_at(self) -> datetime:
+        return to_utc(self.end_time, self.timezone)
+
+    @ends_at.inplace.expression
+    @classmethod
+    def _ends_at_sql(cls):
+        return func.timezone("UTC", func.timezone(cls.timezone, cls.end_time))
 
     # Booking a high-demand event requires admission from the waiting queue.
     high_demand: Mapped[bool] = mapped_column(

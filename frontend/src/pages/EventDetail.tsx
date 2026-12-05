@@ -125,7 +125,7 @@ export default function EventDetail() {
         <div className="detail-cover-text">
           {e.high_demand && <span className="badge badge-hot">High demand</span>}
           <h1>{e.name}</h1>
-          <p>{eventDate(e.start_time)} · {e.venue}, {e.location}</p>
+          <p>{eventDate(e.start_time)} ({e.timezone}) · {e.venue}, {e.location}</p>
         </div>
       </div>
       <div className="detail-grid">

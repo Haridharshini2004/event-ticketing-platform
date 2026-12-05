@@ -91,6 +91,9 @@ class Settings(BaseSettings):
     WEBHOOK_LOG_RETENTION_DAYS: int = 90
 
     RATE_LIMIT_ENABLED: bool = True
+    # Reject passwords found in known breaches (Have I Been Pwned). Only the
+    # first 5 characters of the password's SHA-1 hash leave the server.
+    PASSWORD_BREACH_CHECK_ENABLED: bool = False
     # Kill switch for WebSocket availability updates (pages still work).
     LIVE_UPDATES_ENABLED: bool = True
 
