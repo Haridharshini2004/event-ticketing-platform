@@ -155,6 +155,8 @@ export const api = {
   event: (id: string) => request<EventItem>(`/events/${id}`),
   createEvent: (body: Omit<EventItem, "id" | "organizer_email" | "image_url">) =>
     request<EventItem>("/events/", { method: "POST", body }),
+  updateEvent: (id: string, body: { timezone: string }) =>
+    request<EventItem>(`/events/${id}`, { method: "PATCH", body }),
   uploadEventImage: (eventId: string, file: File) => {
     const form = new FormData();
     form.append("file", file);

@@ -274,9 +274,7 @@ check is skipped. [test_breached_passwords_are_rejected]
 converted to UTC wherever they're compared with "now": listing, booking,
 refund cutoff, reminders and retention. [test_timezones.py]
 
-**Known gaps, deliberately out of scope:** no WAF. Event lists sort by local
-start time, so events in different zones a few hours apart can appear slightly
-out of order.
+**Known gaps, deliberately out of scope:** no WAF.
 
 ## 7. Failure modes
 
@@ -395,7 +393,7 @@ and rejects sold-out requests without touching Postgres at all.
 | Ledger growth | Table size | Append-only, so partition by month and archive old partitions |
 
 Paging uses `limit`/`offset` with a stable sort. Past roughly 10k rows, keyset
-pagination on `(start_time, id)` would avoid deep offset scans.
+pagination on `(starts_at, id)` would avoid deep offset scans.
 
 ## 11. Trade-offs and alternatives considered
 

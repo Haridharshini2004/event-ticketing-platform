@@ -24,6 +24,10 @@ class EventService:
         if "timezone" in serialized_data:
             serialized_data["timezone"] = timezones.resolve(db, serialized_data["timezone"])
 
+        zone = serialized_data.get("timezone", "UTC")
+        if timezones.to_utc(serialized_data["end_time"], zone) <= timezones.now_utc():
+            raise BadRequestException("The event must end in the future.")
+
         instance = EventRepository.create(db, serialized_data)
         cache.invalidate(EVENT_LIST)
 

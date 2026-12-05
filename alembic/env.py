@@ -40,8 +40,9 @@ target_metadata = Base.metadata
 
 
 # Objects managed by hand-written migrations, which autogenerate can't model:
-# the legacy "refunds" table, and the pg_trgm expression index for search.
-UNMANAGED = {("table", "refunds"), ("index", "ix_events_search_trgm")}
+# the legacy "refunds" table, and and the expression indexes (search, and the event list's UTC sort order).
+UNMANAGED = {("table", "refunds"), ("index", "ix_events_search_trgm"),
+             ("index", "ix_events_starts_at_utc")}
 
 
 def include_object(obj, name, type_, reflected, compare_to):

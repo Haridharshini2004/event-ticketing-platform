@@ -55,6 +55,19 @@ export default function OrganizerEvent() {
   const [cancelBusy, setCancelBusy] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
 
+  const [zone, setZone] = useState<string | null>(null);
+  const [zoneError, setZoneError] = useState<string | null>(null);
+
+  async function saveZone(e: FormEvent) {
+    e.preventDefault();
+    setZoneError(null);
+    try {
+      await api.updateEvent(id, { timezone: (zone ?? "").trim() });
+      setZone(null);
+      event.reload();
+    } catch (err) { setZoneError((err as Error).message); }
+  }
+
   async function addPromo(e: FormEvent) {
     e.preventDefault();
     setPromoError(null);
@@ -147,7 +160,17 @@ export default function OrganizerEvent() {
       <div className="page-head">
         <div>
           <h1>{event.data.name}</h1>
-          <p className="muted">{eventDate(event.data.start_time)} · {event.data.venue}, {event.data.location}</p>
+          <p className="muted">{eventDate(event.data.start_time)} ({event.data.timezone}) · {event.data.venue}, {event.data.location}</p>
+          {zone === null ? (
+            <button className="btn btn-ghost btn-sm" onClick={() => setZone(event.data!.timezone)}>Change time zone</button>
+          ) : (
+            <form className="form inline-form" onSubmit={saveZone}>
+              <input required maxLength={64} aria-label="Venue time zone" placeholder="Asia/Kolkata" value={zone} onChange={(e) => setZone(e.target.value)} />
+              <button className="btn btn-primary btn-sm">Save</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setZone(null)}>Close</button>
+            </form>
+          )}
+          <Alert>{zoneError}</Alert>
         </div>
         <Link className="btn btn-ghost" to={`/events/${id}`}>View public page</Link>
       </div>

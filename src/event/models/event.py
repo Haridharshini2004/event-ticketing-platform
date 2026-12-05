@@ -15,6 +15,7 @@ from sqlalchemy import (
     Uuid,
     false,
     func,
+    literal_column,
 )
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -30,7 +31,6 @@ class Event(AbstractBaseModel):
     # here so autogenerate keeps them.
     __table_args__ = (
         Index("ix_events_organizer_id", "organizer_id"),
-        Index("ix_events_start_time_id", "start_time", "id"),
     )
 
     name: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -62,7 +62,7 @@ class Event(AbstractBaseModel):
     @starts_at.inplace.expression
     @classmethod
     def _starts_at_sql(cls):
-        return func.timezone("UTC", func.timezone(cls.timezone, cls.start_time))
+        return func.timezone(literal_column("'UTC'"), func.timezone(cls.timezone, cls.start_time))
 
     @hybrid_property
     def ends_at(self) -> datetime:

@@ -34,7 +34,7 @@ class EventRepository:
                    search: str | None = None, upcoming_only: bool = True):
         """Ordered by start time, id (a stable order, so pages don't skip or
         repeat rows). Offset paging is fine at this size; past ~10k rows a
-        keyset cursor on (start_time, id) would avoid deep-offset scans."""
+        keyset cursor on (starts_at, id) would avoid deep-offset scans."""
         query = (
             db.query(Event, User.email.label("organizer_email"))
             .join(User, Event.organizer_id == User.id)
@@ -51,9 +51,9 @@ class EventRepository:
                             ).bindparams(t=SEARCH_THRESHOLD))
             query = query.filter(literal(search).op("<%")(SEARCH_DOCUMENT))
             return (query.order_by(func.word_similarity(search, SEARCH_DOCUMENT).desc(),
-                                   Event.start_time, Event.id)
+                                   Event.starts_at, Event.id)
                     .limit(limit).offset(offset).all())
-        return (query.order_by(Event.start_time, Event.id)
+        return (query.order_by(Event.starts_at, Event.id)
                 .limit(limit).offset(offset).all())
 
     @staticmethod
@@ -62,7 +62,7 @@ class EventRepository:
             db.query(Event, User.email.label("organizer_email"))
             .join(User, Event.organizer_id == User.id)
             .filter(Event.organizer_id == organizer_id)
-            .order_by(Event.start_time, Event.id)
+            .order_by(Event.starts_at, Event.id)
             .limit(limit).offset(offset)
             .all()
         )

@@ -2,7 +2,7 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, tuple_, update
 
 from src.account.models import User
 from src.core.db import DbSession
@@ -39,10 +39,14 @@ class WaitlistService:
     @staticmethod
     def position(db: DbSession, ticket_type_id: uuid.UUID, user_id: uuid.UUID) -> int:
         """1-based place among people not yet notified; 0 if not waiting."""
-        entries = db.scalars(select(WaitlistEntry.user_id).where(
-            WaitlistEntry.ticket_type_id == ticket_type_id, WaitlistEntry.notified_at.is_(None))
-            .order_by(WaitlistEntry.created_at, WaitlistEntry.id)).all()
-        return entries.index(user_id) + 1 if user_id in entries else 0
+        waiting = (WaitlistEntry.ticket_type_id == ticket_type_id,
+                   WaitlistEntry.notified_at.is_(None))
+        mine = db.execute(select(WaitlistEntry.created_at, WaitlistEntry.id)
+                          .where(*waiting, WaitlistEntry.user_id == user_id)).first()
+        if not mine:
+            return 0
+        return db.scalar(select(func.count()).select_from(WaitlistEntry).where(
+            *waiting, tuple_(WaitlistEntry.created_at, WaitlistEntry.id) <= tuple_(*mine)))
 
     @staticmethod
     def leave(db: DbSession, ticket_type_id: uuid.UUID, user_id: uuid.UUID) -> None:

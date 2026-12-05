@@ -13,6 +13,8 @@ from src.core.db import SessionLocal
 from src.core.exceptions import BadRequestException
 from src.event.models.event import Event
 from src.event.services.cancellation import refund_deadline
+from tests.test_access import purchase
+from tests.test_correctness import reserve
 from tests.test_validation import new_event
 
 
@@ -97,3 +99,31 @@ def test_breached_passwords_are_rejected(monkeypatch):
 
     monkeypatch.setattr(httpx, "get", down)
     validate_password(password)  # fails open
+
+
+def test_list_is_ordered_by_the_actual_moment(make_sale, client):
+    first, second = make_sale(stock=1), make_sale(stock=1)
+    # 10:00 in Kiritimati (+14) happens a day before 09:00 in Pago Pago (-11).
+    with SessionLocal() as db:
+        for sale, zone, hour in ((first, "Pacific/Kiritimati", 10), (second, "Pacific/Pago_Pago", 9)):
+            db.execute(update(Event).where(Event.id == sale.event_id).values(
+                timezone=zone, start_time=datetime(2027, 5, 1, hour),
+                end_time=datetime(2027, 5, 1, hour + 1)))
+        db.commit()
+    ids = [e["id"] for e in client.get("/api/v1/events/").json()]
+    assert ids == [str(first.event_id), str(second.event_id)]
+
+
+def test_an_event_that_is_over_cannot_be_created(make_sale, client, auth):
+    sale = make_sale(stock=1)
+    response = client.post("/api/v1/events/", headers=auth(sale.user.id), json=new_event(
+        start_time="2020-01-01T10:00:00", end_time="2020-01-01T12:00:00"))
+    assert response.status_code == 400, response.text
+
+
+def test_a_hold_cannot_be_paid_after_the_event_ended(make_sale):
+    sale = make_sale(stock=1)
+    reservation_id = reserve(sale)
+    move(sale, "UTC", -1)
+    with pytest.raises(BadRequestException, match="ended"):
+        purchase(sale, reservation_id)

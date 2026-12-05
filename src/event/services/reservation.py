@@ -444,6 +444,8 @@ class ReservationService:
             raise BadRequestException("This reservation has expired.")
         if reservation.event.canceled_at:
             raise BadRequestException("This event has been cancelled.")
+        if reservation.event.ends_at <= now_utc():
+            raise BadRequestException("This event has already ended.")
         return reservation
 
     @staticmethod
