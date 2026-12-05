@@ -1,15 +1,13 @@
 from uuid import UUID
 
-from fastapi import BackgroundTasks, Header, Request, Response
+from fastapi import Header, Request, Response
 from fastapi.routing import APIRouter
 
 from src.account.dependencies import CurrentUser
 from src.core import rate_limit
-from src.core.config import settings
 from src.core.db import DbSession
 from src.core.idempotency import IdempotencyService
 from src.core.pagination import Paging
-from src.event.background_tasks import send_email
 from src.event.schemas.reservation import (
     CancelBookingResponseSchema,
     MyReservationSchema,
@@ -42,14 +40,13 @@ def purchase_tickets(
     current_user: CurrentUser,
     reservation_id: UUID,
     payload: PurchaseRequestSchema,
-    bg_tasks: BackgroundTasks,
     request: Request,
     idempotency_key: str = Header(..., alias="Idempotency-Key", max_length=100),
 ) -> PurchaseResponseSchema:
     rate_limit.hit(rate_limit.PAY, str(current_user.id))
     raw_body = payload.model_dump_json().encode()
 
-    response, was_replayed = IdempotencyService.execute(
+    response, _ = IdempotencyService.execute(
         f"{current_user.id}:{request.url.path}",
         idempotency_key,
         raw_body,
@@ -57,14 +54,6 @@ def purchase_tickets(
         db, current_user, reservation_id, payload,
     )
     db.close()  # don't hold a connection during response serialization
-
-    if not was_replayed and settings.EMAILS_ENABLED:
-        bg_tasks.add_task(
-            send_email,
-            user_id=response["user_id"],
-            reservation_id=response["reservation_id"]
-        )
-
     return response
 
 

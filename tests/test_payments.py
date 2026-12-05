@@ -208,3 +208,31 @@ def test_verify_and_webhook_racing_fulfil_once(gateway, make_sale, client, auth)
         transaction_ids = set(pool.map(settle, range(8)))
     assert len(transaction_ids) == 1
     assert counts()[0] == 1 and not gateway.refunds
+
+
+@pytest.fixture
+def ticket_emails(monkeypatch):
+    from src.event.tasks import send_ticket_email
+    sent = []
+    monkeypatch.setattr(send_ticket_email, "apply_async",
+                        lambda args, **kwargs: sent.append(tuple(args)))
+    return sent
+
+
+def test_razorpay_buyers_get_their_ticket_email_once(gateway, make_sale, client, auth,
+                                                     ticket_emails):
+    sale = make_sale(stock=1)
+    rid = reserve(sale)
+    order = client.post(f"{base(rid)}/razorpay/order", headers=auth(sale.user.id)).json()
+    result = gateway.pay(order["order_id"])
+    client.post(f"{base(rid)}/razorpay/verify", json=result, headers=auth(sale.user.id))
+    webhook(client, gateway.payments[result["razorpay_payment_id"]])  # duplicate confirmation
+    assert ticket_emails == [(str(sale.user.id), str(rid))]
+
+
+def test_instant_payment_sends_the_ticket_email(make_sale, ticket_emails):
+    from tests.test_access import purchase
+    sale = make_sale(stock=1)
+    rid = reserve(sale)
+    purchase(sale, rid)
+    assert ticket_emails == [(str(sale.user.id), str(rid))]

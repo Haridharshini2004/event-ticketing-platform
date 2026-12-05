@@ -79,7 +79,7 @@ def _status(db: DbSession, type_: str, value: str):
 
 
 def refund_deadline(event: Event) -> datetime:
-    return event.start_time - timedelta(hours=settings.CANCELLATION_CUTOFF_HOURS)
+    return event.starts_at - timedelta(hours=settings.CANCELLATION_CUTOFF_HOURS)
 
 
 class CancellationService:
@@ -129,7 +129,7 @@ class CancellationService:
         refund_canceled_event (a Celery task, with a beat safety net)."""
         if event.canceled_at:
             raise IdempotencyConflictException("This event is already cancelled.")
-        if event.end_time <= _now():
+        if event.ends_at <= _now():
             raise BadRequestException("This event has already happened.")
         event.canceled_at = _now()
         event.cancel_reason = reason

@@ -106,6 +106,17 @@ async function request<T>(path: string, opts: Options = {}, retried = false): Pr
   return res.json() as Promise<T>;
 }
 
+/** Every page of a list the UI shows whole; the server caps each page. */
+async function requestAll<T>(path: string): Promise<T[]> {
+  const limit = 200;
+  const all: T[] = [];
+  for (;;) {
+    const page = await request<T[]>(`${path}?limit=${limit}&offset=${all.length}`);
+    all.push(...page);
+    if (page.length < limit) return all;
+  }
+}
+
 export const api = {
   login: (email: string, password: string) =>
     request<WebToken | MfaChallenge>("/auth/login", { method: "POST", body: { email, password } }),
@@ -140,10 +151,12 @@ export const api = {
     const qs = query.toString();
     return request<EventItem[]>(`/events/${qs ? `?${qs}` : ""}`);
   },
-  myEvents: () => request<EventItem[]>("/events/mine"),
+  myEvents: () => requestAll<EventItem>("/events/mine"),
   event: (id: string) => request<EventItem>(`/events/${id}`),
   createEvent: (body: Omit<EventItem, "id" | "organizer_email" | "image_url">) =>
     request<EventItem>("/events/", { method: "POST", body }),
+  updateEvent: (id: string, body: { timezone: string }) =>
+    request<EventItem>(`/events/${id}`, { method: "PATCH", body }),
   uploadEventImage: (eventId: string, file: File) => {
     const form = new FormData();
     form.append("file", file);
@@ -161,7 +174,7 @@ export const api = {
     }),
   promoQuote: (eventId: string, code: string, ticketTypeId: string, quantity: number) =>
     request<PromoQuote>(`/events/${eventId}/promo_codes/${encodeURIComponent(code)}/quote?ticket_type_id=${ticketTypeId}&quantity=${quantity}`),
-  promos: (eventId: string) => request<Promo[]>(`/events/${eventId}/promo_codes/`),
+  promos: (eventId: string) => requestAll<Promo>(`/events/${eventId}/promo_codes/`),
   createPromo: (eventId: string, body: { code: string; percent_off: number; max_uses: number }) =>
     request<Promo>(`/events/${eventId}/promo_codes/`, { method: "POST", body }),
   joinWaitlist: (eventId: string, ticketTypeId: string) =>

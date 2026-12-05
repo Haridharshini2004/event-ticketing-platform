@@ -22,6 +22,7 @@ export interface EventItem {
   total_tickets: number;
   start_time: string;
   end_time: string;
+  timezone: string;
   high_demand: boolean;
   organizer_email: string;
   image_url?: string | null;
@@ -52,6 +53,7 @@ export interface MyReservation {
   event_id: string;
   event_name: string;
   event_start_time: string;
+  event_timezone: string;
   venue: string;
   location: string;
   ticket_type_name: string;

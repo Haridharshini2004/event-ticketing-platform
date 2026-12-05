@@ -140,6 +140,7 @@ def main() -> None:
                 organizer_id=organizer.id,
                 total_tickets=sum(t[3] for t in spec["types"]),
                 start_time=start.replace(hour=18),
+                timezone="Asia/Kolkata",
                 end_time=start.replace(hour=18) + timedelta(hours=spec["hours"]),
                 high_demand=False,  # set after the seed purchases below
             )

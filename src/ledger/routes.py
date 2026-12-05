@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from src.account.dependencies import CurrentUser
 from src.core.db import DbSession
+from src.core.pagination import Paging
 from src.ledger.schemas import (
     LedgerAccountBalanceResponseSchema,
     LedgerEntryResponseSchema,
@@ -24,9 +25,10 @@ def get_account_balance(
 
 @router.get("/accounts/{account_id}/entries")
 def get_account_entries(
-    db: DbSession, account_id: uuid.UUID, current_user: CurrentUser
+    db: DbSession, account_id: uuid.UUID, current_user: CurrentUser, page: Paging
 ) -> list[LedgerEntryResponseSchema]:
-    return LedgerService.get_entries(db, account_id, current_user.id)
+    """Oldest first, paged."""
+    return LedgerService.get_entries(db, account_id, current_user.id, page.limit, page.offset)
 
 
 @router.post("/events/{event_id}/payouts")

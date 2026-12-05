@@ -44,11 +44,11 @@ from src.event.schemas.reservation import (
     PurchaseResponseSchema,
     ReservationResponseSchema,
     ReservationSchema,
-    TransactionResponseSchema,
 )
 from src.event.services.seating import SeatingService
 from src.event.services.stock import StockDecrementResult, StockService
 from src.event.services.waiting_queue import WaitingQueueService
+from src.event.timezones import now_utc
 from src.ledger.services import LedgerService
 from src.promo.service import PromoService
 from src.webhook.services import WebhookService
@@ -100,6 +100,9 @@ class ReservationService:
         event: Event = db.get(Event, event_id)
         if event.canceled_at:
             raise BadRequestException("This event has been cancelled.")
+        # Same rule as the public listing: bookable until the event ends.
+        if event.ends_at <= now_utc():
+            raise BadRequestException("This event has already ended.")
         admission = (
             WaitingQueueService.consume_admission(event_id, current_user.id)
             if event.high_demand else nullcontext()
@@ -135,59 +138,6 @@ class ReservationService:
         cache.invalidate(event_namespace(event_id))
 
         return ReservationResponseSchema.model_validate(reservation)
-
-        # @staticmethod
-        # def assign_seats(
-        #     db: DbSession,
-        #     event_id: uuid.UUID,
-        #     ticket_type_id: uuid.UUID,
-        #     ticket_quantity: int,
-        # ) -> Sequence[Seat]:
-        #     try:
-        #         seat_available_status: DataLookup | None = db.scalar(
-        #             select(DataLookup).where(
-        #                 DataLookup.type == SeatStatuses.TYPE.value,
-        #                 DataLookup.value == SeatStatuses.AVAILABLE.value,
-        #             )
-        #         )
-
-        #         seat_reserved_status: DataLookup | None = db.scalar(
-        #             select(DataLookup).where(
-        #                 DataLookup.type == SeatStatuses.TYPE.value,
-        #                 DataLookup.value == SeatStatuses.RESERVED.value,
-        #             )
-        #         )
-
-        #         if not seat_available_status:
-        #             raise InternalInvariantError(
-        #                 "SeatStatuses.AVAILABLE DataLookup not found."
-        #             )
-
-        #         if not seat_reserved_status:
-        #             raise InternalInvariantError(
-        #                 "SeatStatuses.RESERVED DataLookup not found."
-        #             )
-
-        #         seats: Sequence[Seat] = db.scalars(
-        #             select(Seat)
-        #             .where(
-        #                 Seat.event_id == event_id,
-        #                 Seat.status_id == seat_available_status
-        #             )
-        #             .order_by(Seat.section)
-        #             .limit(ticket_quantity)
-        #         ).all()
-
-        #         if len(seats) < ticket_quantity:
-        #             raise ValueError("No Enough available seats.")
-
-        #         for seat in seats:
-        #             seat.status = seat_reserved_status
-
-        #         return seats
-
-        #     except Exception as e:
-        #         raise e
 
     @staticmethod
     def create_tickets(
@@ -440,6 +390,8 @@ class ReservationService:
             raise BadRequestException("This reservation has expired.")
         if reservation.event.canceled_at:
             raise BadRequestException("This event has been cancelled.")
+        if reservation.event.ends_at <= now_utc():
+            raise BadRequestException("This event has already ended.")
         return reservation
 
     @staticmethod
@@ -500,6 +452,8 @@ class ReservationService:
 
         PAYMENTS.labels(provider="fake", outcome="paid").inc()
         enqueue_webhooks(delivery_ids)
+        from src.event.tasks import enqueue_ticket_email  # import cycle
+        enqueue_ticket_email(reservation.user_id, reservation.id)
         return response
 
     @staticmethod
@@ -541,12 +495,3 @@ class ReservationService:
             live.publish(event_id)
 
         return len(released)
-
-    @staticmethod
-    def get_transactions(
-        db: DbSession,
-    ) -> list[TransactionResponseSchema]:
-        transactions = TransactionRepository.get_all_transactions(db)
-
-        # TODO: Consider this might be an overhead for large transaction records
-        return [TransactionResponseSchema.model_validate(trans) for trans in transactions]

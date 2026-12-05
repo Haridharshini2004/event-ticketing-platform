@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from src.core import cache
 from src.core.db import DbSession
 from src.core.exceptions import BadRequestException, NotFoundException
+from src.event import timezones
 from src.event.cache_keys import EVENT_LIST, event_namespace
 from src.event.models.event import Event, TicketType
 from src.event.repositories.event import EventRepository
@@ -20,6 +21,12 @@ class EventService:
         serialized_data: dict[str, Any] = validated_data.model_dump(
             exclude_unset=True)
         serialized_data["organizer_id"] = organizer_id
+        if "timezone" in serialized_data:
+            serialized_data["timezone"] = timezones.resolve(db, serialized_data["timezone"])
+
+        zone = serialized_data.get("timezone", "UTC")
+        if timezones.to_utc(serialized_data["end_time"], zone) <= timezones.now_utc():
+            raise BadRequestException("The event must end in the future.")
 
         instance = EventRepository.create(db, serialized_data)
         cache.invalidate(EVENT_LIST)
@@ -38,14 +45,14 @@ class EventService:
 
     @staticmethod
     def get_organizer_events(
-        db: DbSession, organizer_id: uuid.UUID
+        db: DbSession, organizer_id: uuid.UUID, limit: int, offset: int
     ) -> list[EventResponseSchema]:
         # Not cached: small, per-user, and must reflect edits immediately.
         return [
             EventResponseSchema(**event.__dict__, organizer_email=email,
                                 image_url=event.image_url)
             for event, email in EventRepository.get_events_by_organizer(
-                db, organizer_id)
+                db, organizer_id, limit, offset)
         ]
 
     @staticmethod
@@ -87,9 +94,16 @@ class EventService:
 
         event_obj = EventService.get_owned_event(db, event_id, user_id)
 
+        if "timezone" in serialized_data:
+            serialized_data["timezone"] = timezones.resolve(db, serialized_data["timezone"])
+        zone = serialized_data.get("timezone", event_obj.timezone)
+        for field in ("start_time", "end_time"):
+            if field in serialized_data:
+                serialized_data[field] = timezones.to_local(serialized_data[field], zone)
+
         start = serialized_data.get("start_time", event_obj.start_time)
         end = serialized_data.get("end_time", event_obj.end_time)
-        if end.replace(tzinfo=None) <= start.replace(tzinfo=None):
+        if end <= start:
             raise BadRequestException("end_time must be after start_time")
         if "total_tickets" in serialized_data:
             allocated = db.scalar(

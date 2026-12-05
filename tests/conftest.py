@@ -17,6 +17,9 @@ os.environ["DB_LOCK_TIMEOUT_MS"] = "1500"
 # into the next test's freshly dropped tables (test_live enables them).
 os.environ["OTEL_EXPORTER_OTLP_ENDPOINT"] = ""
 os.environ["LIVE_UPDATES_ENABLED"] = "false"
+# Never reach a real mail server, whatever the developer's .env says.
+os.environ["EMAILS_ENABLED"] = "false"
+os.environ["PASSWORD_BREACH_CHECK_ENABLED"] = "false"  # no outside calls
 os.environ["REDIS_URL"] = os.environ.get("TEST_REDIS_URL", "redis://redis:6379/15")
 
 import pytest

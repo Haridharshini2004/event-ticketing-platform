@@ -1,7 +1,7 @@
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ScalarResult, select
+from sqlalchemy import select
 
 from src.core.db import DbSession
 from src.event.models.reservation import Reservation, Transaction
@@ -30,16 +30,6 @@ class TransactionRepository:
         db.add(instance)
 
         return instance
-
-    @staticmethod
-    def get_all_transactions(
-        db: DbSession,
-    ) -> ScalarResult[Transaction]:
-        # returning the generator as is to benefit from it's laziness
-        # since we're doing looping inside the caller.
-        return db.scalars(
-            select(Transaction)
-        )
 
     @staticmethod
     def get_completed_transactions_for_event(

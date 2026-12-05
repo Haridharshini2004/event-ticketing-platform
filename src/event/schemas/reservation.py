@@ -5,7 +5,7 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.account.schemas import UserResponseSchema
-from src.core.schemas import BaseResponseSchema, DataLookupResponseSchema
+from src.core.schemas import BaseResponseSchema
 from src.event.schemas.ticket import TicketTypeSchema
 
 
@@ -56,19 +56,6 @@ class PurchaseResponseSchema(BaseResponseSchema, PurchaseRequestSchema):
     }
 
 
-class TransactionResponseSchema(BaseModel, BaseResponseSchema):
-    transaction_date: datetime
-    # TODO: consider doing this amount calculation in the backend
-    amount: Decimal
-    reservation: ReservationSchema
-    payment_method: str
-    payment_status: DataLookupResponseSchema
-
-    model_config: ConfigDict = {
-        "from_attributes": True
-    }
-
-
 def _seat_labels(r) -> list[str]:
     seats = [t.seat for t in r.tickets if t.seat]
     return [s.label for s in sorted(seats, key=lambda s: (s.row_number or 0, s.seat_number))]
@@ -81,7 +68,7 @@ def _cancel_info(r) -> dict:
     from src.core.config import settings
     now = datetime.now(UTC).replace(tzinfo=None)
     status = r.status.value.removeprefix("reservation_status_")
-    deadline = r.event.start_time - timedelta(hours=settings.CANCELLATION_CUTOFF_HOURS)
+    deadline = r.event.starts_at - timedelta(hours=settings.CANCELLATION_CUTOFF_HOURS)
     if status == "confirmed":
         return {"can_cancel": r.expires_at > now}
     if status == "completed" and not r.checked_in_at and not r.transferred_from_id:
@@ -95,7 +82,8 @@ class MyReservationSchema(BaseModel):
     id: uuid.UUID
     event_id: uuid.UUID
     event_name: str
-    event_start_time: datetime
+    event_start_time: datetime = Field(description="Wall-clock time at the venue")
+    event_timezone: str
     venue: str
     location: str
     ticket_type_name: str
@@ -110,13 +98,14 @@ class MyReservationSchema(BaseModel):
     received_by_transfer: bool = False
     event_canceled: bool = False
     can_cancel: bool = False
-    refundable_until: datetime | None = None
+    refundable_until: datetime | None = Field(default=None, description="UTC")
 
     @classmethod
     def from_reservation(cls, r) -> "MyReservationSchema":
         return cls(
             id=r.id, event_id=r.event_id, event_name=r.event.name,
-            event_start_time=r.event.start_time, venue=r.event.venue,
+            event_start_time=r.event.start_time,
+            event_timezone=r.event.timezone, venue=r.event.venue,
             location=r.event.location, ticket_type_name=r.ticket_type.name,
             ticket_quantity=r.ticket_quantity, unit_price=r.ticket_type.price,
             total_price=r.ticket_type.price * r.ticket_quantity - r.discount_amount,

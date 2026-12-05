@@ -95,14 +95,14 @@ export default function MyTickets() {
               <div className="ticket-main">
                 <StatusBadge status={holdActive || r.status !== "confirmed" ? r.status : "expired"} />
                 <h3><Link to={`/events/${r.event_id}`}>{r.event_name}</Link></h3>
-                <p className="muted">{eventDate(r.event_start_time)} · {r.venue}, {r.location}</p>
+                <p className="muted">{eventDate(r.event_start_time)} ({r.event_timezone}) · {r.venue}, {r.location}</p>
                 <p>{r.ticket_quantity} × {r.ticket_type_name} · <strong>{money(r.total_price)}</strong></p>
                 {r.seats.length > 0 && <p className="small">Seats: <strong>{r.seats.join(", ")}</strong></p>}
                 {r.received_by_transfer && <p className="small muted">Sent to you by a friend</p>}
                 {r.checked_in_at && <p className="small success">Checked in {utc(r.checked_in_at).toLocaleString("en-IN")}</p>}
                 {r.event_canceled && <p className="small warn">The organizer cancelled this event{r.status === "refunded" ? "; you've been refunded in full." : "."}</p>}
                 {r.status === "completed" && r.can_cancel && r.refundable_until && (
-                  <p className="small muted">Free cancellation until {eventDate(r.refundable_until)}</p>
+                  <p className="small muted">Free cancellation until {eventDate(utc(r.refundable_until).toISOString())} your time</p>
                 )}
               </div>
               <div className="ticket-actions">

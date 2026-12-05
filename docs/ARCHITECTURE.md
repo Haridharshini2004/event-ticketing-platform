@@ -265,9 +265,16 @@ Over the limit returns `429` with `Retry-After`. [test_login_locks_account_after
   reachable; S3 access uses the EC2 instance role, so no keys are stored.
 - CI runs pip-audit, npm audit and Bandit on every push.
 
-**Known gaps, deliberately out of scope:** no MFA (TOTP would be next); no
-email verification at sign-up; leaked-password checks use a local list rather
-than the Have I Been Pwned API; no WAF.
+**Also:** two-factor sign-in (TOTP) and email verification before booking.
+With `PASSWORD_BREACH_CHECK_ENABLED`, new passwords are also checked against
+Have I Been Pwned using a 5-character hash prefix; if that service is down the
+check is skipped. [test_breached_passwords_are_rejected]
+
+**Event times** are stored as venue wall-clock time plus an IANA time zone and
+converted to UTC wherever they're compared with "now": listing, booking,
+refund cutoff, reminders and retention. [test_timezones.py]
+
+**Known gaps, deliberately out of scope:** no WAF.
 
 ## 7. Failure modes
 
@@ -386,7 +393,7 @@ and rejects sold-out requests without touching Postgres at all.
 | Ledger growth | Table size | Append-only, so partition by month and archive old partitions |
 
 Paging uses `limit`/`offset` with a stable sort. Past roughly 10k rows, keyset
-pagination on `(start_time, id)` would avoid deep offset scans.
+pagination on `(starts_at, id)` would avoid deep offset scans.
 
 ## 11. Trade-offs and alternatives considered
 

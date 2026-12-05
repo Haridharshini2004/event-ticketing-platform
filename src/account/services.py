@@ -137,14 +137,10 @@ class UserService:
             raise InternalInvariantError("Password Hashing Failed.")
 
         serialized_data.update(password=hashed_pass)
-        try:
-            instance: User = UserRepository.create_user(db, serialized_data)
-            audit.record(db, "account.created", actor_id=instance.id,
-                         details={"role": role.code}, commit=True)
-            return UserResponseSchema.model_validate(instance)
-        except SQLAlchemyError as e:
-            raise InternalInvariantError(
-                f"Database Error while creating user. {str(e)}") from e
+        instance: User = UserRepository.create_user(db, serialized_data)
+        audit.record(db, "account.created", actor_id=instance.id,
+                     details={"role": role.code}, commit=True)
+        return UserResponseSchema.model_validate(instance)
 
     @staticmethod
     def get_users(db: DbSession, limit: int = 50, offset: int = 0) -> list[UserResponseSchema]:
@@ -173,19 +169,17 @@ class UserService:
         db: DbSession, user_id: uuid.UUID, user: UserSchema
     ) -> UserResponseSchema:
         serialized_data: dict[str, Any] = user.model_dump(exclude_unset=True)
-        try:
-            user_obj: User | None = UserRepository.get_user_by_id(db, user_id)
+        user_obj: User | None = UserRepository.get_user_by_id(db, user_id)
+        if not user_obj:
+            raise NotFoundException("user with a given id not found.")
 
-            if not user_obj:
-                raise NotFoundException("user with a given id not found.")
+        username = serialized_data.get("username")
+        if username and username != user_obj.username:
+            if UserRepository.get_user_by_username(db, username):
+                raise BadRequestException("This username is taken.")
 
-            updated_user = UserRepository.update_user(
-                db, user_obj, serialized_data)
-
-            return UserResponseSchema.model_validate(updated_user)
-        except SQLAlchemyError as e:
-            raise InternalInvariantError(
-                f"Database Error while updating users. {str(e)}") from e
+        updated_user = UserRepository.update_user(db, user_obj, serialized_data)
+        return UserResponseSchema.model_validate(updated_user)
 
     @staticmethod
     def bump_token_version(db: DbSession, user_id: uuid.UUID) -> None:

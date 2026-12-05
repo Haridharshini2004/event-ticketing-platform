@@ -2,7 +2,7 @@ import uuid
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from src.core.schemas import BaseResponseSchema
+from src.core.schemas import BaseResponseSchema, PatchSchema
 
 
 class BaseRoleSchema(BaseModel):
@@ -13,9 +13,9 @@ class BaseRoleSchema(BaseModel):
     model_config: ConfigDict = {"from_attributes": True}
 
 
-class UpdateRoleSchema(BaseModel):
-    name: str | None = None
-    code: str | None = None
+class UpdateRoleSchema(PatchSchema):
+    name: str | None = Field(default=None, max_length=10)
+    code: str | None = Field(default=None, max_length=10)
     self_assignable: bool | None = None
 
 
@@ -23,8 +23,12 @@ class RoleResponseSchema(BaseRoleSchema, BaseResponseSchema):
     model_config: ConfigDict = {"from_attributes": True}
 
 
-class UpdateUserSchema(BaseModel):
-    username: str | None = None
+# Matches the users.username column; longer values used to 500.
+USERNAME_RULES = {"min_length": 3, "max_length": 10, "pattern": r"^[A-Za-z0-9_]+$"}
+
+
+class UpdateUserSchema(PatchSchema):
+    username: str | None = Field(default=None, **USERNAME_RULES)
 
 
 class BaseUserSchema(BaseModel):
@@ -36,8 +40,7 @@ class BaseUserSchema(BaseModel):
 
 
 class UserSchema(BaseUserSchema):
-    # Matches the users.username column; longer values used to 500.
-    username: str = Field(min_length=3, max_length=10, pattern=r"^[A-Za-z0-9_]+$")
+    username: str = Field(**USERNAME_RULES)
     role_id: uuid.UUID
     # Length and strength are checked by src/auth/password_policy.py, which
     # gives clearer messages than a schema constraint.

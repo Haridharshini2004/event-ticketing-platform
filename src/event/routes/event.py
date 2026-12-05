@@ -74,10 +74,10 @@ def get_events(
 # Declared before /{event_id} so "mine" isn't parsed as an id.
 @router.get("/mine")
 def get_my_events(
-    db: DbSession, current_user: CurrentUser
-) -> Response:
-    """Events the current user organizes."""
-    return EventService.get_organizer_events(db, current_user.id)
+    db: DbSession, current_user: CurrentUser, page: Paging
+) -> list[EventResponseSchema]:
+    """Events the current user organizes, paged."""
+    return EventService.get_organizer_events(db, current_user.id, page.limit, page.offset)
 
 
 @router.get("/{event_id}", response_model=EventResponseSchema)
@@ -121,7 +121,7 @@ def get_ticket_types(
 def get_ticket_type(
     db: DbSession,
     event_id: UUID,
-    ticket_type_id
+    ticket_type_id: UUID
 ) -> TicketTypeResponseSchema:
     return TicketTypeService.get_ticket_type(db, event_id,  ticket_type_id)
 

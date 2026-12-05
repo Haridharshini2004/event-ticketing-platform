@@ -4,7 +4,7 @@ import sentry_sdk
 from fastapi import Request, status
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 
 from src.core.logger import logger
@@ -150,6 +150,19 @@ def register_global_exceptions(app: Callable) -> None:
         return JSONResponse(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                             content={"detail": "We're very busy right now. Please retry in a moment."},
                             headers={"Retry-After": "2"})
+
+    @app.exception_handler(IntegrityError)
+    def integrity_error_handler(request: Request, exc: IntegrityError) -> JSONResponse:
+        """Two requests can both pass a "does it exist?" check; the unique
+        constraint then stops the second. That's a conflict, not a crash.
+        Any other constraint failure is a bug."""
+        if getattr(exc.orig, "pgcode", None) == "23505":  # unique_violation
+            logger.info(f"Duplicate write: {request.method} {request.url.path}")
+            return JSONResponse(status_code=status.HTTP_409_CONFLICT,
+                                content={"detail": "That already exists."})
+        sentry_sdk.capture_exception(exc)
+        logger.error("Integrity error", exc_info=exc)
+        return JSONResponse(status_code=500, content={"detail": "Internal server error."})
 
     @app.exception_handler(ServiceUnavailableException)
     @app.exception_handler(RedisError)

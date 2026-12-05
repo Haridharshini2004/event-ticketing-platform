@@ -76,14 +76,14 @@ class PrivacyService:
         now = _now()
         upcoming_tickets = db.scalar(
             select(Reservation.id).join(Event, Event.id == Reservation.event_id)
-            .where(Reservation.user_id == user_id, Event.start_time > now, Event.canceled_at.is_(None),
+            .where(Reservation.user_id == user_id, Event.starts_at > now, Event.canceled_at.is_(None),
                    Reservation.checked_in_at.is_(None),
                    Reservation.status.has(value=ReservationStatuses.COMPLETED.value)).limit(1))
         if upcoming_tickets:
             raise BadRequestException(
                 "You have tickets for upcoming events. Cancel or transfer them first.")
         live_events = db.scalar(select(Event.id).where(
-            Event.organizer_id == user_id, Event.end_time > now, Event.canceled_at.is_(None)).limit(1))
+            Event.organizer_id == user_id, Event.ends_at > now, Event.canceled_at.is_(None)).limit(1))
         if live_events:
             raise BadRequestException("You organize upcoming events. Cancel them first.")
 

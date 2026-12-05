@@ -4,6 +4,7 @@ from fastapi import APIRouter, status
 
 from src.account.dependencies import CurrentUser
 from src.core.db import DbSession
+from src.core.pagination import Paging
 from src.webhook.schemas import (
     DeliveryResponseSchema,
     WebhookResponseSchema,
@@ -24,9 +25,9 @@ def create_webhook(
 
 @router.get("/")
 def list_webhooks(
-    db: DbSession, current_user: CurrentUser
+    db: DbSession, current_user: CurrentUser, page: Paging
 ) -> list[WebhookResponseSchema]:
-    return WebhookService.list_for(db, current_user.id)
+    return WebhookService.list_for(db, current_user.id, page.limit, page.offset)
 
 
 @router.post("/{webhook_id}/rotate-secret")
