@@ -301,8 +301,6 @@ See [DEPLOY.md](DEPLOY.md) for AWS (Terraform).
 
 MIT License. See [LICENSE](LICENSE).
 
-Started from [degisew/event_ticketing_fastapi](https://github.com/degisew/event_ticketing_fastapi), a small MIT-licensed CRUD app by Degisew Mengist.
-
 <div align="center">
 
 **⭐ Star this repo if you found it useful!**
