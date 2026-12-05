@@ -7,12 +7,11 @@ design; this guide is the version you speak.
 
 **Two rules before you start**
 
-1. **Say where it started.** This project extends an open-source FastAPI CRUD
-   app ([degisew/event_ticketing_fastapi](https://github.com/degisew/event_ticketing_fastapi),
-   MIT). The README credits it. Say so up front: "I took a basic ticketing
-   CRUD app and turned it into something that stays correct under flash-sale
-   traffic." Interviewers respect that. They don't forgive finding it out
-   themselves.
+1. **Own the starting point in one sentence.** "I started from a small
+   open-source CRUD app and rebuilt it into a platform that stays correct
+   under flash-sale traffic." Then move straight on to what you built.
+   Saying it yourself takes five seconds; an interviewer finding it first
+   costs far more.
 2. **Only claim what you can explain.** For every section below, open the file
    it names and trace the code until you could rewrite it on a whiteboard.
    Interviewers ask "and what happens if...?" until you run out of answers;

@@ -13,8 +13,6 @@
 [![React](https://img.shields.io/badge/React-18-61dafb.svg)](https://react.dev)
 [![Docker](https://img.shields.io/badge/Docker-20.10+-blue.svg)](https://docker.com)
 
-Extends [degisew/event_ticketing_fastapi](https://github.com/degisew/event_ticketing_fastapi) (MIT) by Degisew Mengist.
-
 </div>
 
 ## Overview
@@ -31,7 +29,7 @@ An event ticketing platform built to stay correct under flash-sale traffic: no o
 
 **Design doc:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) covers the requirements, request flows (with sequence diagrams), correctness guarantees, the security model, failure modes, scaling to 100×, and the trade-offs behind each decision.
 
-**What this fork adds** to the original CRUD app (see the commit history):
+**What I built** (see the commit history):
 
 - Two interchangeable anti-overselling strategies (Postgres row locks, Redis Lua atomic counters), compared under a 500-buyer Locust load test
 - Idempotent booking and payment (`Idempotency-Key`), and a double-entry ledger with organizer payouts
@@ -58,20 +56,6 @@ An event ticketing platform built to stay correct under flash-sale traffic: no o
 - Observability: Prometheus metrics (HTTP by route template, tickets, payments, check-ins, rate limits, Redis fallbacks) and liveness/readiness health checks
 - AWS deployment as code: Terraform for EC2, RDS, S3, optional ElastiCache and a budget alert; Caddy for HTTPS
 - A connection-pool deadlock found by the load test and fixed (commit "Add Locust load test")
-
-**Original features**:
-
-- Secure JWT authentication and role-based access control.
-- Containerized deployment with Docker.
-- Background processing with Celery (webhooks, queue admission, expiry) and FastAPI BackgroundTasks (email).
-- QR code ticket generation and sending them through email.
-- Ticket booking before payment with expiration time.
-
-<!-- **Links**:
-
-- **Portfolio**: [Portfolio](https://degisew-portfolio.netlify.com)
-- **GitHub**: [GitHub](https://github.com/degisew)
-- **LinkedIn**: [LinkedIn](https://linkedin.com/in/degisew-mengist) -->
 
 ## Table of Contents
 
@@ -317,12 +301,14 @@ See [DEPLOY.md](DEPLOY.md) for AWS (Terraform).
 
 MIT License. See [LICENSE](LICENSE).
 
+Started from [degisew/event_ticketing_fastapi](https://github.com/degisew/event_ticketing_fastapi), a small MIT-licensed CRUD app by Degisew Mengist.
+
 <div align="center">
 
 **⭐ Star this repo if you found it useful!**
 
-Extended by [Haridharshini](https://github.com/Haridharshini2004), from the original by [Degisew Mengist](https://github.com/degisew)
+Built by [Haridharshini](https://github.com/Haridharshini2004)
 
-[⬆ Back to Top](#event-ticket-reservation)
+[⬆ Back to Top](#event-ticketing-platform)
 
 </div>
